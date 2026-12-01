@@ -29,16 +29,16 @@
 :root{--choc:#2a1606;--cookie:#e9a54a;--butter:#ffd78a;--ink:#fff}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
-body{min-height:100dvh;background:#9bd5e3;color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+body{min-height:100lvh;background:#9bd5e3;color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
 body.playing{background:#000}
 button{font-family:inherit;cursor:pointer}
 button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
 
 /* ---------- 첫 화면: 하늘색 위 쿠키 패턴 ---------- */
-#home{position:fixed;inset:0;background:#9bd5e3;overflow:hidden}
+#home{position:fixed;left:0;right:0;top:0;height:calc(100lvh + env(safe-area-inset-bottom) + 160px);background:#9bd5e3;overflow:hidden}
+#home .ui{height:100lvh}
 #cookies{position:absolute;inset:0}
-#cookies img{position:absolute;width:40vw;max-width:260px;transform:translate(-50%,-50%);filter:drop-shadow(-6px 10px 10px rgba(40,90,110,.28));animation:wob var(--d,3s) ease-in-out var(--dl,0s) infinite alternate;will-change:transform}
-@keyframes wob{from{transform:translate(-50%,-50%) translate(0,0) rotate(0deg)}to{transform:translate(-50%,-50%) translate(var(--mx,3px),var(--my,-5px)) rotate(var(--mr,2deg))}}
+#cookies img{position:absolute;left:0;top:0;width:40vw;max-width:260px;filter:drop-shadow(-6px 10px 10px rgba(40,90,110,.28));will-change:transform}
 #home .ui{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(28px,8vh,64px);padding:24px;pointer-events:none}
 #home .ui h1{margin:0;font-family:"Gochi Hand",cursive;font-weight:400;font-size:clamp(84px,30vw,150px);line-height:.9;color:#fff;transform:rotate(-4deg);text-shadow:0 2px 0 rgba(120,70,20,.35),0 6px 24px rgba(30,80,100,.35)}
 #start{pointer-events:auto;min-width:200px;padding:6px 44px 10px;border-radius:999px;border:3px solid #fff;background:rgba(0,0,0,.1);color:#fff;font-family:"Gochi Hand",cursive;font-size:clamp(40px,13vw,58px);line-height:1.1;text-shadow:0 2px 10px rgba(30,80,100,.35);box-shadow:0 6px 24px rgba(30,80,100,.25);transform:rotate(-2deg);transition:transform .12s,background .2s}
@@ -52,7 +52,7 @@ button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
 @keyframes float{0%,100%{transform:translateY(0) rotateY(-10deg) rotateX(4deg)}50%{transform:translateY(-12px) rotateY(10deg) rotateX(-2deg)}}
 
 /* ---------- 게임 화면 ---------- */
-#game{position:fixed;inset:0;background:#000;display:none;touch-action:none}
+#game{position:fixed;left:0;right:0;top:0;height:100lvh;background:#000;display:none;touch-action:none}
 #game.on{display:block}
 #game video,#game canvas{position:absolute;inset:0;width:100%;height:100%}
 #game video{object-fit:cover;filter:brightness(.88) contrast(1.08) saturate(1.2) sepia(.08)}
@@ -84,16 +84,20 @@ button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
 .pop.miss{color:#ffd0c8;font-size:22px}
 @keyframes rise{0%{opacity:0;transform:translate(-50%,-30%) scale(.6)}20%{opacity:1;transform:translate(-50%,-60%) scale(1.15)}100%{opacity:0;transform:translate(-50%,-160%) scale(1)}}
 #hapt{position:absolute;left:-9999px;opacity:0;pointer-events:none}
-#rules{position:absolute;inset:0;z-index:4;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(20,10,2,.55);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
-#rules.on{display:flex;animation:fadein .3s ease-out}
-#rules .box{width:min(100%,360px);padding:26px 22px 22px;border-radius:28px;color:#fff;animation:pop .35s cubic-bezier(.2,1.3,.4,1)}
-@keyframes pop{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}
-#rules h3{margin:0 0 14px;text-align:center;font-size:24px;font-weight:900}
-#rules ol{margin:0 0 20px;padding:0;list-style:none;display:grid;gap:12px}
+#rules{position:absolute;left:0;right:0;top:0;height:100lvh;z-index:4;display:flex;align-items:center;justify-content:center;padding:24px;visibility:hidden}
+#rules.on{visibility:visible}
+#rules .box{width:min(100%,360px);padding:28px 22px 22px;border-radius:30px;color:#2b1606;background:rgba(255,255,255,.78);border:1px solid rgba(255,255,255,.9);box-shadow:inset 0 1px 0 #fff,0 20px 50px rgba(30,80,100,.3);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);opacity:0;transform:scale(.85) translateY(20px);transition:opacity .35s,transform .45s cubic-bezier(.2,1.3,.4,1)}
+#rules.on .box{opacity:1;transform:none}
+#rules h3{margin:0 0 16px;text-align:center;font-size:26px;font-weight:900;font-family:"Gochi Hand","Pretendard Variable",cursive}
+#rules ol{margin:0 0 22px;padding:0;list-style:none;display:grid;gap:12px}
 #rules li{display:grid;grid-template-columns:36px 1fr;gap:10px;align-items:start;font-size:15px;line-height:1.45;font-weight:600}
-#rules li b{font-weight:900;color:var(--butter)}
+#rules li b{font-weight:900;color:#c2650f}
 #rules li span:first-child{font-size:24px;line-height:1.2;text-align:center}
-#rules .cta{width:100%}
+#go{width:100%;min-height:58px;border:0;border-radius:20px;background:#111;color:#fff;font-weight:900;font-size:19px;box-shadow:0 10px 24px rgba(0,0,0,.25);transition:transform .1s}
+#go:active{transform:scale(.97)}
+#home .ui{transition:opacity .3s,transform .3s}
+#home.out .ui{opacity:0;transform:scale(.9);pointer-events:none}
+#home.out .ui *{pointer-events:none}
 
 /* ---------- 결과 ---------- */
 #result{position:absolute;inset:0;z-index:5;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 24px);background:radial-gradient(110% 70% at 50% 40%,rgba(122,63,18,.92),rgba(42,22,6,.97))}
@@ -118,6 +122,18 @@ button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
     <h1>Snakk</h1>
     <button id="start">Start</button>
   </div>
+  <div id="rules" role="dialog" aria-label="게임 방법">
+    <div class="box">
+      <h3>How to play</h3>
+      <ol>
+        <li><span>📷</span><span>친구 얼굴을 <b>화면 위쪽</b>에 비춰요</span></li>
+        <li><span>🍪</span><span>과자 카드를 친구 입 쪽으로 <b>위로 휙!</b> 받아먹으면 <b>+1</b></span></li>
+        <li><span>🚫</span><span>과자가 아닌 카드는 <b>옆으로 휙</b> 치워요. 던지면 <b>-1</b></span></li>
+        <li><span>⏱️</span><span><b>10초</b> 안에 과자 <b>15장</b>을 모두 먹여 보세요</span></li>
+      </ol>
+      <button id="go">게임 시작</button>
+    </div>
+  </div>
 </section>
 
 <section id="game" aria-label="과자 던지기 게임">
@@ -131,18 +147,6 @@ button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
   </div>
   <p id="msg" class="glass"></p>
   <p id="throwHint"><span class="arw" aria-hidden="true"><i></i><i></i><i></i></span><span>위로 휙!</span></p>
-  <div id="rules" role="dialog" aria-label="게임 방법">
-    <div class="box glass">
-      <h3>게임 방법</h3>
-      <ol>
-        <li><span>📷</span><span>친구 얼굴을 <b>화면 위쪽</b>에 비춰요</span></li>
-        <li><span>🍪</span><span>과자 카드를 친구 입 쪽으로 <b>위로 휙!</b> 받아먹으면 <b>+1</b></span></li>
-        <li><span>🚫</span><span>과자가 아닌 카드는 <b>옆으로 휙</b> 치워요. 던지면 <b>-1</b></span></li>
-        <li><span>⏱️</span><span><b>10초</b> 안에 과자 <b>15장</b>을 모두 먹여 보세요</span></li>
-      </ol>
-      <button class="cta" id="go">시작하기</button>
-    </div>
-  </div>
   <label id="hapt" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
   <div id="result" role="dialog" aria-label="결과">
     <h2 id="rTitle">퍼펙트!</h2>
@@ -380,7 +384,7 @@ function begin() {                                                 // 팝업을 
   phase = 'play'; tStart = performance.now(); layoutDeck(); haptic();
   if (!faceFresh()) setMsg('친구 얼굴을 화면에 비춰 주세요', 2000);
 }
-function showRules() { resetRound(); $('rules').classList.add('on'); }
+
 function endGame() {
   if (phase !== 'play') return;
   phase = 'end'; hintEl.style.opacity = 0; setMsg('');
@@ -410,32 +414,66 @@ async function openGame() {
   try {
     if (!renderer) await setup();
     resize(); await startCam(); setMsg('');
-    cancelAnimationFrame(raf); loop(); showRules();
+    cancelAnimationFrame(raf); loop(); resetRound(); begin();
   } catch (e) {
     console.error(e);
     setMsg(e && e.name === 'NotAllowedError' ? '카메라 권한을 허용해 주세요' : '시작하지 못했어요. 다시 시도해 주세요');
   }
 }
 function closeGame() {
-  phase = 'idle'; $('rules').classList.remove('on'); cancelAnimationFrame(raf);
+  phase = 'idle'; cancelAnimationFrame(raf);
   if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
   game.classList.remove('on'); $('result').classList.remove('on'); $('home').style.display = ''; document.body.classList.remove('playing');
+  resetHome(true);
 }
-$('start').addEventListener('click', openGame);
+let scatterAt = 0, scatterDir = 0;   // 1: 흩어지는 중 / -1: 돌아오는 중
+$('start').addEventListener('click', () => {
+  haptic(); scatterAt = performance.now(); scatterDir = 1; $('home').classList.add('out');
+  setTimeout(() => $('rules').classList.add('on'), 450);
+});
+$('go').addEventListener('click', () => { $('rules').classList.remove('on'); openGame(); });
+$('rules').addEventListener('click', e => { if (e.target.id === 'rules') resetHome(true); });   // 바깥을 누르면 돌아가기
+function resetHome(animate) {
+  $('rules').classList.remove('on'); $('home').classList.remove('out');
+  scatterDir = animate ? -1 : 0; scatterAt = performance.now();
+}
 // 첫 화면 쿠키 패턴: 사진처럼 비스듬히 줄지어 놓고 하나씩 살랑살랑
+let cookieEls = [], cookieBox = { w: 1, h: 1 }, cookieRaf = 0;
 function buildCookies() {
-  const box = $('cookies'), W = innerWidth, H = innerHeight, gap = Math.min(W * 0.4, 260) * 0.86;
-  box.innerHTML = '';
-  const rows = Math.ceil(H / gap) + 2, cols = [0.17, 0.5, 0.83], midR = Math.round((H * 0.42) / gap);
-  for (let r = -1; r < rows; r++) cols.forEach((cx, c) => {
+  const box = $('cookies'), W = innerWidth, H = innerHeight + 320;   // 화면 아래 끝까지 넉넉히
+  const cw = Math.min(W * 0.4, 260), dx = W / 3, gap = cw * 0.86;
+  const nc = 6, nr = Math.ceil(H / gap) + 3;
+  cookieBox = { w: nc * dx, h: nr * gap, x0: -dx * 1.5, y0: -gap * 1.5 };
+  const midR = Math.round((innerHeight * 0.42) / gap) + 1;
+  box.innerHTML = ''; cookieEls = [];
+  for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
     const im = document.createElement('img');
-    im.src = r === midR && c === 1 ? 'img/cookie_bite.png' : 'img/cookie.png'; im.alt = '';
-    im.style.left = `${cx * W + r * 6}px`; im.style.top = `${r * gap + gap * 0.3}px`;
-    im.style.setProperty('--d', `${rnd(2.2, 3.6)}s`); im.style.setProperty('--dl', `${-rnd(0, 3)}s`);
-    im.style.setProperty('--mx', `${rnd(-4, 4)}px`); im.style.setProperty('--my', `${rnd(-7, -2)}px`); im.style.setProperty('--mr', `${rnd(-3, 3)}deg`);
+    im.src = r === midR && c === 2 ? 'img/cookie_bite.png' : 'img/cookie.png'; im.alt = '';
     box.appendChild(im);
-  });
+    cookieEls.push({ im, bx: c * dx + dx * 0.5 + r * 6, by: r * gap, ph: rnd(0, Math.PI * 2), hw: cw / 2 });
+  }
 }
+function animateCookies(t) {
+  cookieRaf = requestAnimationFrame(animateCookies);
+  if ($('home').style.display === 'none') return;
+  const sec = t / 1000, go = sec * 26;                                // 초당 26px 전진
+  const vx = 0.55 * go, vy = -0.83 * go;                             // 쿠키 방향(오른쪽 위)으로
+  const { w, h, x0, y0 } = cookieBox;
+  for (const c of cookieEls) {
+    const x = ((c.bx + vx) % w + w) % w + x0, y = ((c.by + vy) % h + h) % h + y0;
+    const tick = Math.sin(sec * 7 + c.ph);                            // 까딱까딱
+    let ox = 0, spin = 0;
+    if (scatterDir) {
+      const side = x < innerWidth / 2 ? -1 : 1, delay = Math.max(0, (y / (innerHeight + 300))) * 0.18;
+      let p = Math.min(1, Math.max(0, ((t - scatterAt) / 1000 - delay) / 0.5));
+      if (scatterDir < 0) { p = 1 - p; if (p <= 0 && (t - scatterAt) > 900) scatterDir = 0; }
+      const e = p * p * (3 - 2 * p);
+      ox = side * e * innerWidth * 1.1; spin = side * e * 40;
+    }
+    c.im.style.transform = `translate(${x - c.hw + ox}px, ${y - c.hw}px) rotate(${tick * 7 + spin}deg) translateY(${-Math.abs(tick) * 4}px)`;
+  }
+}
+cookieRaf = requestAnimationFrame(animateCookies);
 buildCookies(); addEventListener('resize', buildCookies);
 $('x').addEventListener('click', closeGame);
 $('again').addEventListener('click', () => { resetRound(); begin(); });
@@ -444,7 +482,7 @@ $('home2').addEventListener('click', closeGame);
 
 // 위로 휙 밀면 던지기 (손을 떼지 않아도 위로 충분히 밀면 바로 던짐)
 let down = null;
-game.addEventListener('pointerdown', e => { if (e.target.closest('button') || $('result').classList.contains('on') || $('rules').classList.contains('on')) return; down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+game.addEventListener('pointerdown', e => { if (e.target.closest('button') || $('result').classList.contains('on')) return; down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
 game.addEventListener('pointermove', e => {
   if (!down) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y;
