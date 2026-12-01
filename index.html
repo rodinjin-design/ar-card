@@ -67,7 +67,7 @@ button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
 @keyframes pulse{50%{transform:scale(1.08)}}
 #x{justify-self:end;width:46px;padding:0;justify-content:center;pointer-events:auto;border-radius:50%;border:1px solid rgba(255,255,255,.45)}
 #x svg{width:18px;height:18px}
-#big{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);margin:0;font-size:clamp(80px,28vw,140px);font-weight:900;color:#fff;text-shadow:0 6px 30px rgba(0,0,0,.5);z-index:3;pointer-events:none;opacity:0;white-space:nowrap}
+#big{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);margin:0;font-family:"Gochi Hand","Pretendard Variable",cursive;font-size:clamp(96px,34vw,170px);font-weight:400;line-height:1;color:#fff;text-shadow:0 6px 30px rgba(0,0,0,.5);z-index:3;pointer-events:none;opacity:0;white-space:nowrap}
 #big.go{animation:bigpop .9s ease-out}
 @keyframes bigpop{0%{opacity:0;transform:translate(-50%,-50%) scale(1.6)}20%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(.9)}}
 #msg{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 76px);transform:translateX(-50%);margin:0;padding:10px 18px;border-radius:999px;color:#fff;font-weight:700;font-size:15px;white-space:nowrap;z-index:3;pointer-events:none;opacity:0;transition:opacity .3s}
@@ -120,6 +120,10 @@ button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
 .stat span{font-size:13px;font-weight:700;opacity:.8}
 #again{display:flex;align-items:center;justify-content:center;align-self:center;min-width:200px;height:60px;padding:0 36px;border-radius:999px;border:3px solid #fff;background:rgba(255,255,255,.06);color:#fff;font-family:"Pretendard Variable",Pretendard,sans-serif;font-weight:800;font-size:20px;line-height:1;transition:transform .12s}
 #again:active{transform:scale(.95)}
+#pop{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+#rClose{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:16px;z-index:4;width:46px;height:46px;padding:0;display:grid;place-items:center;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:rgba(255,255,255,.08);color:#fff}
+#rClose svg{width:18px;height:18px}
+#big{z-index:4}
 .fx{position:absolute;left:50%;top:40%;font-size:34px;pointer-events:none;z-index:3}
 @media (prefers-reduced-motion:reduce){.hero .c,.hero .crumb,#throwHint .arw i,#timer.low{animation:none}#throwHint .arw i{opacity:1}}
 </style>
@@ -155,9 +159,12 @@ button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
     <button class="pill glass" id="x" aria-label="그만하기"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 3l12 12M15 3L3 15"/></svg></button>
   </div>
   <p id="msg" class="glass"></p>
+  <p id="big"></p>
   <p id="throwHint"><span class="arw" aria-hidden="true"><i></i><i></i><i></i></span><span>위로 휙!</span></p>
   <label id="hapt" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
   <div id="result" role="dialog" aria-label="결과">
+    <canvas id="pop"></canvas>
+    <button id="rClose" aria-label="처음으로"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 3l12 12M15 3L3 15"/></svg></button>
     <div id="rWrap" style="position:relative">
       <div id="rCard"><div class="c"><img src="img/snack2_front.jpg" alt="Snakk 쿠키 카드"></div></div>
       <p id="rWord">success!</p>
@@ -384,10 +391,52 @@ function resetRound() {
   flyers.forEach(f => scene.remove(f.g)); flyers = [];
   $('result').classList.remove('on'); shuffleDeck(); layoutDeck();
 }
-function begin() {                                                 // 팝업을 닫으면 바로 10초 시작
+let cdTimers = [];
+function begin() {                                                 // 3, 2, 1, start! 후 10초 시작
   $('rules').classList.remove('on');
-  phase = 'play'; tStart = performance.now(); layoutDeck(); haptic();
-  if (!faceFresh()) setMsg('친구 얼굴을 화면에 비춰 주세요', 2000);
+  cdTimers.forEach(clearTimeout); cdTimers = [];
+  phase = 'count'; layoutDeck();
+  if (!faceFresh()) setMsg('친구 얼굴을 화면에 비춰 주세요', 2600);
+  ['3', '2', '1', 'start!'].forEach((t, i) => cdTimers.push(setTimeout(() => {
+    if (phase !== 'count') return;
+    bigEl.textContent = t; bigEl.classList.remove('go'); void bigEl.offsetWidth; bigEl.classList.add('go'); haptic();
+    if (t === 'start!') { phase = 'play'; tStart = performance.now(); layoutDeck(); }
+  }, i * 800)));
+}
+
+// 성공 파티클: 가운데에서 색종이·이모지가 팡! 터져 중력으로 떨어짐
+const popC = $('pop'), pctx = popC.getContext('2d');
+let pops = [], popRaf = 0;
+function popBurst() {
+  const W = VW(), H = VH(), k = Math.min(devicePixelRatio, 2);
+  if (popC.width !== Math.round(W * k)) { popC.width = Math.round(W * k); popC.height = Math.round(H * k); }
+  const cx = W / 2, cy = H * 0.4, cols = ['#ffd23f', '#ff5c8a', '#3fc6b0', '#2f7bff', '#ff8a3d', '#ffffff', '#9b6bff'];
+  const emo = ['🍪', '🎉', '✨', '😋', '🥳', '⭐', '💛'];
+  for (let i = 0; i < 90; i++) {
+    const a = rnd(0, Math.PI * 2), v = rnd(380, 1100), isE = i % 5 === 0;
+    pops.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - rnd(150, 450), r: rnd(0, 6), vr: rnd(-12, 12),
+      w: isE ? rnd(30, 46) : rnd(8, 15), h: rnd(5, 10), c: cols[i % cols.length], e: isE ? emo[i % emo.length] : null, life: 0, max: rnd(1.6, 2.6) });
+  }
+  haptic();
+  if (!popRaf) popRaf = requestAnimationFrame(stepPops);
+}
+let popLast = 0;
+function stepPops(t) {
+  const dt = Math.min(0.05, (t - (popLast || t)) / 1000); popLast = t;
+  const W = VW(), H = VH(), k = popC.width / W;
+  pctx.setTransform(k, 0, 0, k, 0, 0); pctx.clearRect(0, 0, W, H);
+  for (let i = pops.length - 1; i >= 0; i--) {
+    const p = pops[i]; p.life += dt;
+    if (p.life > p.max) { pops.splice(i, 1); continue; }
+    p.vx *= Math.exp(-1.8 * dt); p.vy = p.vy * Math.exp(-1.8 * dt) + 900 * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+    pctx.save(); pctx.globalAlpha = Math.min(1, (p.max - p.life) / 0.5); pctx.translate(p.x, p.y); pctx.rotate(p.r);
+    if (p.e) { pctx.font = `${p.w}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`; pctx.textAlign = 'center'; pctx.textBaseline = 'middle'; pctx.fillText(p.e, 0, 0); }
+    else { pctx.fillStyle = p.c; pctx.scale(1, Math.cos(p.life * 9)); pctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); }
+    pctx.restore();
+  }
+  popRaf = pops.length ? requestAnimationFrame(stepPops) : 0;
+  if (!pops.length) { popLast = 0; pctx.clearRect(0, 0, W, H); }
 }
 
 // 결과: 성공이면 이모지가 팡! success! / 실패면 과자가 와장창 부서지고 failed!
@@ -400,15 +449,7 @@ function showResult(ok) {
   if (ok) {
     setTimeout(() => {
       word.classList.add('on'); haptic();
-      const list = ['🎉', '🍪', '✨', '😋', '💛', '🥳', '⭐'];
-      for (let i = 0; i < 26; i++) {
-        const e = document.createElement('span'); e.className = 'fx'; e.textContent = list[i % list.length]; res.appendChild(e);
-        const a = i / 26 * Math.PI * 2 + rnd(-0.2, 0.2), d = rnd(120, 260);
-        e.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 1 },
-                   { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d}px)) scale(${rnd(0.9, 1.5)}) rotate(${rnd(-90, 90)}deg)`, opacity: 1, offset: 0.7 },
-                   { transform: `translate(calc(-50% + ${Math.cos(a) * d * 1.1}px), calc(-50% + ${Math.sin(a) * d * 1.1 + 60}px)) scale(1)`, opacity: 0 }],
-                  { duration: rnd(1100, 1600), easing: 'cubic-bezier(.15,.8,.3,1)', fill: 'forwards' });
-      }
+      popBurst(); setTimeout(popBurst, 350);
     }, 650);
   } else {
     setTimeout(() => { card.classList.add('shake'); haptic(); }, 650);
@@ -467,7 +508,7 @@ async function openGame() {
   }
 }
 function closeGame() {
-  phase = 'idle'; cancelAnimationFrame(raf);
+  phase = 'idle'; cdTimers.forEach(clearTimeout); cancelAnimationFrame(raf);
   if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
   game.classList.remove('on'); $('result').classList.remove('on'); $('home').style.display = ''; document.body.classList.remove('playing');
   resetHome(true);
@@ -523,6 +564,7 @@ cookieRaf = requestAnimationFrame(animateCookies);
 buildCookies(); addEventListener('resize', buildCookies);
 $('x').addEventListener('click', closeGame);
 $('again').addEventListener('click', () => { resetRound(); begin(); });
+$('rClose').addEventListener('click', () => { pops = []; closeGame(); });
 $('go').addEventListener('click', begin);
 
 // 위로 휙 밀면 던지기 (손을 떼지 않아도 위로 충분히 밀면 바로 던짐)
