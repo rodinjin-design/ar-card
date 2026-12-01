@@ -109,15 +109,16 @@ button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
 @keyframes land{from{transform:scale(.3) rotate(-25deg);opacity:0}to{transform:none;opacity:1}}
 #rCard.shake .c{animation:shake .45s ease-in-out}
 @keyframes shake{0%,100%{transform:none}20%{transform:translateX(-6px) rotate(-2deg)}40%{transform:translateX(6px) rotate(2deg)}60%{transform:translateX(-5px) rotate(-1deg)}80%{transform:translateX(4px)}}
-.frag{position:absolute;inset:0;background:url(img/snack2_front.jpg) center/cover;border-radius:6.5%/4.1%;transition:transform 1.3s cubic-bezier(.35,0,.85,.55),opacity 1.3s ease-in;will-change:transform}
-#rCard.broken .frag{transform:translate(var(--tx),var(--ty)) rotate(var(--r));opacity:0}
+.frag{position:absolute;inset:0;background:url(img/snack2_front.jpg) center/cover;border-radius:6.5%/4.1%;box-shadow:0 20px 40px -14px rgba(0,0,0,.7);transition:transform .5s cubic-bezier(.2,1.4,.4,1);will-change:transform}
+#rCard.broken .frag{transform:translate(var(--tx),var(--ty)) rotate(var(--r))}
 .crumb{position:absolute;width:var(--sz);height:var(--sz);border-radius:40%;background:#c98a3e;box-shadow:inset -2px -2px 0 rgba(90,45,10,.35);left:50%;top:50%}
 #rWord{position:absolute;left:50%;top:50%;margin:0;transform:translate(-50%,-50%) rotate(-8deg) scale(.4);opacity:0;font-family:"Gochi Hand",cursive;font-size:clamp(64px,21vw,104px);line-height:1;color:#fff;white-space:nowrap;text-shadow:0 4px 18px rgba(0,0,0,.55);pointer-events:none;z-index:2;transition:transform .45s cubic-bezier(.2,1.5,.4,1),opacity .3s}
 #rWord.on{opacity:1;transform:translate(-50%,-50%) rotate(-8deg) scale(1)}
+#rLine{margin:0;color:#fff;font-weight:800;font-size:28px;font-variant-numeric:tabular-nums;text-align:center}
 .stat{min-width:140px;padding:12px 20px;border-radius:22px;text-align:center}
 .stat b{display:block;font-size:40px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
 .stat span{font-size:13px;font-weight:700;opacity:.8}
-#again{min-width:220px;padding:8px 40px 12px;border-radius:999px;border:3px solid #fff;background:rgba(255,255,255,.06);color:#fff;font-family:"Gochi Hand","Pretendard Variable",cursive;font-size:32px;line-height:1.1;transition:transform .12s}
+#again{display:flex;align-items:center;justify-content:center;align-self:center;min-width:200px;height:60px;padding:0 36px;border-radius:999px;border:3px solid #fff;background:rgba(255,255,255,.06);color:#fff;font-family:"Pretendard Variable",Pretendard,sans-serif;font-weight:800;font-size:20px;line-height:1;transition:transform .12s}
 #again:active{transform:scale(.95)}
 .fx{position:absolute;left:50%;top:40%;font-size:34px;pointer-events:none;z-index:3}
 @media (prefers-reduced-motion:reduce){.hero .c,.hero .crumb,#throwHint .arw i,#timer.low{animation:none}#throwHint .arw i{opacity:1}}
@@ -161,7 +162,7 @@ button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
       <div id="rCard"><div class="c"><img src="img/snack2_front.jpg" alt="Snakk 쿠키 카드"></div></div>
       <p id="rWord">success!</p>
     </div>
-    <div class="stat glass"><b id="rScore">0</b><span>점 / 15</span></div>
+    <p id="rLine"><span id="rScore">0</span> / 15점</p>
     <button id="again">다시 하기</button>
   </div>
 </section>
@@ -412,21 +413,20 @@ function showResult(ok) {
   } else {
     setTimeout(() => { card.classList.add('shake'); haptic(); }, 650);
     setTimeout(() => {
-      // 카드 가운데에서 갈라지는 조각들
-      const cx = rnd(42, 58), cy = rnd(40, 56);
-      const rim = [[0, 0], [35, 0], [70, 0], [100, 0], [100, 30], [100, 65], [100, 100], [65, 100], [30, 100], [0, 100], [0, 62], [0, 28]];
+      // 와그작! 가운데를 지그재그로 갈라 두 조각
+      const pts = [[0, 46]]; for (let i = 1; i < 8; i++) pts.push([i * 12.5 + rnd(-3, 3), 46 + (i % 2 ? -1 : 1) * rnd(3, 7)]); pts.push([100, 50]);
+      const line = pts.map(p => `${p[0]}% ${p[1]}%`).join(',');
+      const back = pts.slice().reverse().map(p => `${p[0]}% ${p[1]}%`).join(',');
       card.innerHTML = '';
-      rim.forEach((p, i) => {
-        const q = rim[(i + 1) % rim.length], f = document.createElement('div'); f.className = 'frag';
-        f.style.clipPath = `polygon(${cx}% ${cy}%, ${p[0]}% ${p[1]}%, ${q[0]}% ${q[1]}%)`;
-        const mx = (p[0] + q[0]) / 2 - 50, my = (p[1] + q[1]) / 2 - 50;
-        f.style.setProperty('--tx', `${mx * rnd(2, 4)}px`); f.style.setProperty('--ty', `${300 + my * 2 + rnd(0, 200)}px`); f.style.setProperty('--r', `${rnd(-70, 70)}deg`);
+      [[`polygon(0% 0%, 100% 0%, ${back})`, -14, -18, -9], [`polygon(${line}, 100% 100%, 0% 100%)`, 14, 22, 8]].forEach(([cp, tx, ty, r]) => {
+        const f = document.createElement('div'); f.className = 'frag'; f.style.clipPath = cp;
+        f.style.setProperty('--tx', `${tx}px`); f.style.setProperty('--ty', `${ty}px`); f.style.setProperty('--r', `${r}deg`);
         card.appendChild(f);
       });
-      for (let i = 0; i < 18; i++) {                             // 부스러기
-        const c = document.createElement('i'); c.className = 'crumb'; c.style.setProperty('--sz', `${rnd(5, 12)}px`); card.appendChild(c);
-        c.animate([{ transform: 'translate(-50%,-50%)', opacity: 1 }, { transform: `translate(${rnd(-160, 160)}px, ${rnd(160, 420)}px) rotate(${rnd(-200, 200)}deg)`, opacity: 0 }],
-                  { duration: rnd(900, 1500), easing: 'cubic-bezier(.35,0,.85,.55)', fill: 'forwards' });
+      for (let i = 0; i < 9; i++) {                              // 바삭 부스러기 몇 개
+        const c = document.createElement('i'); c.className = 'crumb'; c.style.setProperty('--sz', `${rnd(4, 9)}px`); c.style.left = `${rnd(20, 80)}%`; c.style.top = '48%'; card.appendChild(c);
+        c.animate([{ transform: 'translate(-50%,-50%)', opacity: 1 }, { transform: `translate(${rnd(-60, 60)}px, ${rnd(120, 260)}px) rotate(${rnd(-180, 180)}deg)`, opacity: 0 }],
+                  { duration: rnd(700, 1100), easing: 'cubic-bezier(.35,0,.85,.55)', fill: 'forwards' });
       }
       requestAnimationFrame(() => requestAnimationFrame(() => card.classList.add('broken')));
       haptic(); word.classList.add('on');
