@@ -87,6 +87,18 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #shutter{grid-column:3;width:78px;height:78px;padding:5px;border-radius:50%;border:4px solid rgba(255,255,255,.92);background:rgba(255,255,255,.08);box-shadow:0 6px 22px rgba(0,0,0,.28);cursor:pointer;display:grid;place-items:center}
 #shutter span{display:block;width:100%;height:100%;border-radius:50%;background:#fff;transition:transform .12s}
 #shutter:active span{transform:scale(.88)}
+#shutter{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+#shutter span{transition:transform .12s,border-radius .2s,width .2s,height .2s,background .2s}
+#shutter.rec{border-color:rgba(255,255,255,.5);background:conic-gradient(#ff3b30 var(--p,0deg),rgba(255,255,255,.18) 0)}
+#shutter.rec span{width:44%;height:44%;border-radius:8px;background:#ff3b30}
+#recTime{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 70px);transform:translateX(-50%);z-index:3;margin:0;padding:6px 14px;border-radius:999px;background:rgba(255,59,48,.9);color:#fff;font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;pointer-events:none}
+#recTime[hidden]{display:none}
+#shotHelp{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 100px);margin:0;text-align:center;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.5);z-index:2;pointer-events:none;opacity:0;transition:opacity .4s}
+#shotHelp.on{opacity:1}
+#vpv{position:absolute;inset:0;z-index:6;background:rgba(8,10,16,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 20px)}
+#vpv[hidden]{display:none}
+#vpv video{max-width:100%;max-height:72vh;border-radius:18px;background:#000}
+#vpv .row2{display:flex;gap:12px}
 #handCard{justify-self:end;grid-column:4 / 6;padding:0 14px}
 #thumb{grid-column:1}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5}
@@ -189,7 +201,13 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
     <span class="sp" aria-hidden="true"></span>
     <button class="pill" id="handCard">카드 바꾸기</button>
   </div>
+  <p id="recTime" hidden>● 00:00</p>
+  <p id="shotHelp">탭하면 사진 · 길게 누르면 동영상</p>
   <div id="flash"></div>
+  <div id="vpv" hidden>
+    <video playsinline loop muted></video>
+    <div class="row2"><button class="pill" id="vpvClose">닫기</button><button class="pill" id="vpvSave">저장하기</button></div>
+  </div>
   <div id="pv" hidden>
     <img alt="찍은 사진">
     <p>사진을 길게 눌러 <b>사진 앱에 저장</b>하세요</p>
@@ -552,6 +570,12 @@ function captureFrame() {
   // 3D 화면을 지금 다시 그려서 바로 읽음
   drawVirtualBg();
   renderer.clear(); if (deskOn) renderer.render(deskScene, deskCam); renderer.clearDepth(); renderer.render(scene, camera);
+  composeTo(x, W, H);
+  return c;
+}
+
+// 화면 그대로 합성: 배경 → 톤 → 카드·이모지 (사진·녹화 공용)
+function composeTo(x, W, H) {
   // 배경: 여행 사진 합성 화면 또는 카메라 영상
   if (el.classList.contains('vbg')) x.drawImage(bgc, 0, 0, W, H);
   else if (video.videoWidth) {
@@ -570,7 +594,6 @@ function captureFrame() {
   x.fillStyle = vg; x.fillRect(0, 0, W, H);
   // 카드·이모지
   x.drawImage(canvas, 0, 0, W, H);
-  return c;
 }
 
 function dataUrlToFile(url) {
@@ -585,7 +608,7 @@ function saveShot(shot) {
   else { pv.querySelector('img').src = shot.url; pv.hidden = false; }
 }
 
-shutter.addEventListener('click', () => {
+function takePhoto() {
   if (!renderer) return;
   haptic();
   flashEl.classList.remove('go'); void flashEl.offsetWidth; flashEl.classList.add('go');
@@ -595,7 +618,72 @@ shutter.addEventListener('click', () => {
     thumb.querySelector('img').src = url; thumb.hidden = false;
     saveShot(lastShot);
   } catch (e) { console.error(e); setHint('사진을 저장하지 못했어요.'); }
+}
+// ---------- 녹화: 셔터를 길게 누르면 동영상, 떼면 끝 ----------
+const recC = document.createElement('canvas'), rctx = recC.getContext('2d');
+const recTime = document.getElementById('recTime'), vpv = document.getElementById('vpv'), vpvVideo = vpv.querySelector('video');
+let rec = null, recChunks = [], recStart = 0, recFile = null, pressTimer = 0, pressed = false, recMax = 0;
+const REC_MAX_SEC = 30;
+
+function startRec() {
+  if (!renderer || rec || !window.MediaRecorder || !recC.captureStream) { setHint('이 기기에서는 녹화를 지원하지 않아요'); return; }
+  const W = innerWidth, H = innerHeight, k = Math.min(devicePixelRatio, 1.5);
+  recC.width = Math.round(W * k / 2) * 2; recC.height = Math.round(H * k / 2) * 2;   // 영상 코덱은 짝수 크기 필요
+  rctx.setTransform(recC.width / W, 0, 0, recC.height / H, 0, 0);
+  const type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  recChunks = [];
+  try { rec = new MediaRecorder(recC.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: 6e6 } : undefined); }
+  catch (e) { console.error(e); setHint('녹화를 시작하지 못했어요'); rec = null; return; }
+  rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+  rec.onstop = () => {
+    const mime = rec.mimeType || type || 'video/mp4';
+    const blob = new Blob(recChunks, { type: mime });
+    recFile = new File([blob], `ar-card-${Date.now()}.${mime.includes('mp4') ? 'mp4' : 'webm'}`, { type: mime.split(';')[0] });
+    vpvVideo.src = URL.createObjectURL(blob); vpv.hidden = false; vpvVideo.play().catch(() => {});
+    rec = null;
+  };
+  composeTo(rctx, W, H);
+  rec.start(250);
+  recStart = performance.now();
+  shutter.classList.add('rec'); recTime.hidden = false; haptic();
+  recMax = setTimeout(stopRec, REC_MAX_SEC * 1000);
+}
+function stopRec() {
+  clearTimeout(recMax);
+  if (!rec) return;
+  shutter.classList.remove('rec'); recTime.hidden = true; haptic();
+  try { rec.stop(); } catch (e) { rec = null; }
+}
+// 매 프레임: 녹화 중이면 화면을 영상 캔버스에 합성
+function recFrame() {
+  if (!rec) return;
+  composeTo(rctx, innerWidth, innerHeight);
+  const sec = Math.floor((performance.now() - recStart) / 1000);
+  recTime.textContent = `● ${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+  shutter.style.setProperty('--p', `${Math.min(1, (performance.now() - recStart) / (REC_MAX_SEC * 1000)) * 360}deg`);
+}
+
+// 셔터: 짧게 탭 = 사진, 길게 누르기 = 녹화
+shutter.addEventListener('pointerdown', e => {
+  e.preventDefault(); pressed = true;
+  pressTimer = setTimeout(() => { if (pressed) startRec(); }, 350);
 });
+const shutterUp = () => {
+  if (!pressed) return; pressed = false; clearTimeout(pressTimer);
+  if (rec) stopRec(); else takePhoto();
+};
+shutter.addEventListener('pointerup', shutterUp);
+shutter.addEventListener('pointerleave', () => { if (pressed && !rec) { pressed = false; clearTimeout(pressTimer); } });
+shutter.addEventListener('pointercancel', () => { pressed = false; clearTimeout(pressTimer); if (rec) stopRec(); });
+shutter.addEventListener('contextmenu', e => e.preventDefault());
+
+document.getElementById('vpvSave').addEventListener('click', () => {
+  if (!recFile) return;
+  if (navigator.canShare && navigator.canShare({ files: [recFile] })) navigator.share({ files: [recFile] }).catch(() => {});
+  else setHint('이 기기에서는 동영상 저장을 지원하지 않아요');
+});
+document.getElementById('vpvClose').addEventListener('click', () => { vpv.hidden = true; vpvVideo.pause(); });
+
 thumb.addEventListener('click', () => { if (lastShot) saveShot(lastShot); });
 document.getElementById('pvClose').addEventListener('click', () => { pv.hidden = true; });
 
@@ -782,6 +870,7 @@ function loop() {
   if (deskOn) renderer.render(deskScene, deskCam);
   renderer.clearDepth();
   renderer.render(scene, camera);
+  recFrame();
 }
 
 async function openHand() {
@@ -794,6 +883,7 @@ async function openHand() {
     Object.keys(CARDS).forEach(n => { if (!loaded[n]) hand.loader.load(CARDS[n], g => { const o = new THREE.Group(); g.scene.position.y = -0.0428; o.add(g.scene); loaded[n] = o; }); }); // 다른 카드 미리 로드
     await startCam();
     setHint('손바닥이나 책상을 비춰 주세요', '아래로 쓸어내리면 닫혀요');
+    const help = document.getElementById('shotHelp'); help.classList.add('on'); setTimeout(() => help.classList.remove('on'), 4000);
     cancelAnimationFrame(raf); loop();
   } catch (e) {
     console.error(e);
@@ -801,6 +891,7 @@ async function openHand() {
   }
 }
 function closeHand() {
+  if (rec) stopRec();
   throwSt = null; tipEl.classList.remove('on');
   hand.active = false; el.classList.remove('on'); cancelAnimationFrame(raf);
   scrollToCard(card, false); touchEl.style.opacity = 0; pv.hidden = true;
@@ -817,7 +908,7 @@ document.getElementById('handCard').addEventListener('click', () => haptic() || 
 // 화면을 좌우로 밀어서 회전
 let dragStart = 0;
 let downAt = 0, downX = 0, downY = 0;
-el.addEventListener('pointerdown', e => { if (e.target.closest('button') || !pv.hidden) return; spinAnim = null; dragX = e.clientX; dragStart = yawTarget; downAt = performance.now(); downX = e.clientX; downY = e.clientY; el.setPointerCapture(e.pointerId); });
+el.addEventListener('pointerdown', e => { if (e.target.closest('button') || !pv.hidden || !vpv.hidden) return; spinAnim = null; dragX = e.clientX; dragStart = yawTarget; downAt = performance.now(); downX = e.clientX; downY = e.clientY; el.setPointerCapture(e.pointerId); });
 const canThrow = () => catOf(card) === 'snack' && !throwSt && cardRoot && cardRoot.visible && !deskOn;
 el.addEventListener('pointermove', e => {
   if (dragX === null || catOf(card) === 'travel' || throwSt) return;
