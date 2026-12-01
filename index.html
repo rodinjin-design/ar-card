@@ -86,15 +86,17 @@ button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
 #hapt{position:absolute;left:-9999px;opacity:0;pointer-events:none}
 #rules{position:absolute;left:0;right:0;top:0;height:100lvh;z-index:4;display:flex;align-items:center;justify-content:center;padding:24px;visibility:hidden}
 #rules.on{visibility:visible}
-#rules .box{width:min(100%,360px);padding:28px 22px 22px;border-radius:30px;color:#2b1606;background:rgba(255,255,255,.78);border:1px solid rgba(255,255,255,.9);box-shadow:inset 0 1px 0 #fff,0 20px 50px rgba(30,80,100,.3);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);opacity:0;transform:scale(.85) translateY(20px);transition:opacity .35s,transform .45s cubic-bezier(.2,1.3,.4,1)}
+#rules .box{position:relative;width:min(100%,344px);padding:96px 18px 26px;margin-top:80px;border-radius:30px;text-align:center;color:#2b1606;background:#fff;box-shadow:0 0 0 6px rgba(255,255,255,.35),0 24px 50px rgba(30,80,100,.3);opacity:0;transform:scale(.85) translateY(20px);transition:opacity .35s,transform .45s cubic-bezier(.2,1.3,.4,1)}
 #rules.on .box{opacity:1;transform:none}
-#rules h3{margin:0 0 16px;text-align:center;font-size:26px;font-weight:900;font-family:"Gochi Hand","Pretendard Variable",cursive}
-#rules ol{margin:0 0 22px;padding:0;list-style:none;display:grid;gap:12px}
-#rules li{display:grid;grid-template-columns:36px 1fr;gap:10px;align-items:start;font-size:15px;line-height:1.45;font-weight:600}
-#rules li b{font-weight:900;color:#c2650f}
-#rules li span:first-child{font-size:24px;line-height:1.2;text-align:center}
-#go{width:100%;min-height:58px;border:0;border-radius:20px;background:#111;color:#fff;font-weight:900;font-size:19px;box-shadow:0 10px 24px rgba(0,0,0,.25);transition:transform .1s}
-#go:active{transform:scale(.97)}
+#rules .char{position:absolute;left:50%;top:-86px;width:168px;transform:translateX(-50%) rotate(-4deg);filter:drop-shadow(0 10px 14px rgba(120,60,10,.28));animation:bob2 2.2s ease-in-out infinite}
+@keyframes bob2{50%{transform:translateX(-50%) translateY(-6px) rotate(3deg)}}
+#rules h3{margin:0 0 12px;font-size:24px;font-weight:900;color:#e0791a;letter-spacing:-.01em}
+#rules ol{margin:0 0 22px;padding:0;list-style:none;display:grid;gap:6px}
+#rules li{font-size:14.5px;line-height:1.5;text-wrap:balance;font-weight:600;color:#8a8f98}
+#rules li b{font-weight:800;color:#2b1606}
+#go{min-width:170px;height:52px;padding:0 34px;border:0;border-radius:999px;background:#111;color:#fff;font-weight:800;font-size:17px;box-shadow:0 8px 18px rgba(0,0,0,.2);transition:transform .1s}
+#go:active{transform:scale(.96)}
+@media (prefers-reduced-motion:reduce){#rules .char{animation:none}}
 #home .ui{transition:opacity .3s,transform .3s}
 #home.out .ui{opacity:0;transform:scale(.9);pointer-events:none}
 #home.out .ui *{pointer-events:none}
@@ -137,12 +139,13 @@ button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
   </div>
   <div id="rules" role="dialog" aria-label="게임 방법">
     <div class="box">
+      <img class="char" src="img/char.png" alt="">
       <h3>How to play</h3>
       <ol>
-        <li><span>📷</span><span>친구 얼굴을 <b>화면 위쪽</b>에 비춰요</span></li>
-        <li><span>🍪</span><span>과자 카드를 친구 입 쪽으로 <b>위로 휙!</b> 받아먹으면 <b>+1</b></span></li>
-        <li><span>🚫</span><span>과자가 아닌 카드는 <b>옆으로 휙</b> 치워요. 던지면 <b>-1</b></span></li>
-        <li><span>⏱️</span><span><b>10초</b> 안에 <b>10점</b> 이상이면 성공!</span></li>
+        <li>친구 얼굴을 <b>화면 위쪽</b>에 비추고</li>
+        <li>과자를 입 쪽으로 <b>위로 휙!</b> 먹으면 <b>+1</b></li>
+        <li>과자 아닌 카드는 <b>옆으로 휙!</b> 던지면 <b>-1</b></li>
+        <li><b>10초</b> 안에 <b>10점</b>이면 성공!</li>
       </ol>
       <button id="go">게임 시작</button>
     </div>
