@@ -5,13 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AR 카드</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gochi+Hand&display=swap" rel="stylesheet">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="AR 카드">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#2a1606">
+<meta name="theme-color" content="#9bd5e3">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -26,18 +28,21 @@
    LAYOUT: 첫 화면 → 카운트다운 → 10초 플레이 → 결과 카드 */
 :root{--choc:#2a1606;--cookie:#e9a54a;--butter:#ffd78a;--ink:#fff}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%}
-body{background:var(--choc);color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+html,body{margin:0}
+body{min-height:100dvh;background:#9bd5e3;color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+body.playing{background:#000}
 button{font-family:inherit;cursor:pointer}
 button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
 
 /* ---------- 첫 화면: 하늘색 위 쿠키 패턴 ---------- */
-#home{position:fixed;left:0;top:0;width:100%;height:100lvh;background:#9bd5e3;overflow:hidden}
+#home{position:fixed;inset:0;background:#9bd5e3;overflow:hidden}
 #cookies{position:absolute;inset:0}
 #cookies img{position:absolute;width:40vw;max-width:260px;transform:translate(-50%,-50%);filter:drop-shadow(-6px 10px 10px rgba(40,90,110,.28));animation:wob var(--d,3s) ease-in-out var(--dl,0s) infinite alternate;will-change:transform}
 @keyframes wob{from{transform:translate(-50%,-50%) translate(0,0) rotate(0deg)}to{transform:translate(-50%,-50%) translate(var(--mx,3px),var(--my,-5px)) rotate(var(--mr,2deg))}}
-#home .ui{position:absolute;left:0;right:0;bottom:0;padding:0 24px calc(env(safe-area-inset-bottom) + 28px);display:flex;flex-direction:column;align-items:center;gap:12px;background:linear-gradient(0deg,rgba(60,140,165,.55),rgba(155,213,227,0))}
-#home .ui h1{margin:0 0 4px;font-size:clamp(30px,9vw,42px);line-height:1;font-weight:900;color:#fff;letter-spacing:-.01em;text-shadow:0 3px 0 #b5692a,0 8px 24px rgba(0,0,0,.25)}
+#home .ui{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(28px,8vh,64px);padding:24px;pointer-events:none}
+#home .ui h1{margin:0;font-family:"Gochi Hand",cursive;font-weight:400;font-size:clamp(84px,30vw,150px);line-height:.9;color:#fff;transform:rotate(-4deg);text-shadow:0 2px 0 rgba(120,70,20,.35),0 6px 24px rgba(30,80,100,.35)}
+#start{pointer-events:auto;min-width:200px;padding:6px 44px 10px;border-radius:999px;border:3px solid #fff;background:rgba(0,0,0,.1);color:#fff;font-family:"Gochi Hand",cursive;font-size:clamp(40px,13vw,58px);line-height:1.1;text-shadow:0 2px 10px rgba(30,80,100,.35);box-shadow:0 6px 24px rgba(30,80,100,.25);transform:rotate(-2deg);transition:transform .12s,background .2s}
+#start:active{transform:rotate(-2deg) scale(.95);background:rgba(0,0,0,.18)}
 .cta{width:min(100%,420px);min-height:62px;border:0;border-radius:22px;background:linear-gradient(180deg,#ffe2a3,#f2b24f);color:#3a1d06;font-weight:900;font-size:21px;letter-spacing:.06em;box-shadow:0 6px 0 #a55f1a,0 14px 30px rgba(0,0,0,.25);transition:transform .1s}
 .cta:active{transform:translateY(3px);box-shadow:0 3px 0 #a55f1a,0 8px 20px rgba(0,0,0,.25)}
 .hero{position:relative;width:min(56vw,250px);aspect-ratio:54/85.6;perspective:900px;margin:8px 0}
@@ -47,7 +52,7 @@ button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
 @keyframes float{0%,100%{transform:translateY(0) rotateY(-10deg) rotateX(4deg)}50%{transform:translateY(-12px) rotateY(10deg) rotateX(-2deg)}}
 
 /* ---------- 게임 화면 ---------- */
-#game{position:fixed;left:0;top:0;width:100%;height:100lvh;background:#000;display:none;touch-action:none}
+#game{position:fixed;inset:0;background:#000;display:none;touch-action:none}
 #game.on{display:block}
 #game video,#game canvas{position:absolute;inset:0;width:100%;height:100%}
 #game video{object-fit:cover;filter:brightness(.88) contrast(1.08) saturate(1.2) sepia(.08)}
@@ -110,8 +115,8 @@ button:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
 <section id="home">
   <div id="cookies" aria-hidden="true"></div>
   <div class="ui">
-    <h1>Snakk 받아먹기</h1>
-    <button class="cta" id="start">GAME START</button>
+    <h1>Snakk</h1>
+    <button id="start">Start</button>
   </div>
 </section>
 
@@ -400,7 +405,7 @@ function loop() {
 }
 
 async function openGame() {
-  $('home').style.display = 'none'; game.classList.add('on');
+  $('home').style.display = 'none'; game.classList.add('on'); document.body.classList.add('playing');
   setMsg('준비하고 있어요…');
   try {
     if (!renderer) await setup();
@@ -414,7 +419,7 @@ async function openGame() {
 function closeGame() {
   phase = 'idle'; $('rules').classList.remove('on'); cancelAnimationFrame(raf);
   if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
-  game.classList.remove('on'); $('result').classList.remove('on'); $('home').style.display = '';
+  game.classList.remove('on'); $('result').classList.remove('on'); $('home').style.display = ''; document.body.classList.remove('playing');
 }
 $('start').addEventListener('click', openGame);
 // 첫 화면 쿠키 패턴: 사진처럼 비스듬히 줄지어 놓고 하나씩 살랑살랑
