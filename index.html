@@ -155,7 +155,7 @@ const scoreEl = $('score'), timerEl = $('timer'), msgEl = $('msg'), bigEl = $('b
 const haptic = () => { try { if (navigator.vibrate) navigator.vibrate(12); else $('hapt').click(); } catch (e) {} };
 const rnd = (a, b) => a + Math.random() * (b - a);
 
-let THREE, renderer, scene, camera, proto, protos = {}, deckTypes = [], deck, faceDet, stream, raf = 0;
+let THREE, renderer, scene, camera, deckScene, deckCam, proto, protos = {}, deckTypes = [], deck, faceDet, stream, raf = 0;
 let phase = 'idle', left = TOTAL, score = 0, tStart = 0, elapsed = 0, flyers = [], parts = [], fxGroup;
 let face = null, faceAt = 0, lastFaceTime = -1, lastT = 0, msgTimer = 0;
 
@@ -174,7 +174,7 @@ async function setup() {
   renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
+  renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false;
   scene = new THREE.Scene();
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
   scene.add(new THREE.HemisphereLight(0xffffff, 0x553311, 0.7));
@@ -184,13 +184,15 @@ async function setup() {
   const load = async (key, url) => {
     const g = await loader.loadAsync(url);
     g.scene.position.y = -0.0428;                                 // 카드 중심을 원점으로
-    g.scene.traverse(m => { if (m.material) { m.material.transparent = false; m.material.depthWrite = true; } });
+    g.scene.traverse(m => { if (m.material) { const o = m.material; m.material = o.map ? new THREE.MeshBasicMaterial({ map: o.map }) : new THREE.MeshBasicMaterial({ color: 0xd9c6a5 }); } });   // 사진 색 그대로
     const o = new THREE.Group(); o.add(g.scene); protos[key] = o;
   };
   // good: 쿠키 과자 카드 / 나머지: 섞여 있는 다른 카드(던지면 감점)
   await Promise.all([load('good', 'models/snack2.glb'), load('metal', 'models/snack.glb'), load('travel', 'models/travel.glb'), load('window', 'models/travel2.glb')]);
   proto = protos.good;
-  deck = new THREE.Group(); scene.add(deck);
+  deckScene = new THREE.Scene();
+  deckCam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.01, 10);
+  deck = new THREE.Group(); deckScene.add(deck);
   const files = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
   faceDet = await vision.FaceDetector.createFromOptions(files, {
     baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite', delegate: 'GPU' },
@@ -202,6 +204,7 @@ function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   Object.assign(camera, { left: 0, right: w, top: 0, bottom: -h }); camera.updateProjectionMatrix();
+  deckCam.aspect = w / h; deckCam.updateProjectionMatrix();
 }
 async function startCam() {
   stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
@@ -224,10 +227,15 @@ function detectFace() {
 }
 const faceFresh = () => face && performance.now() - faceAt < 700;
 
-// ---------- 더미 위치 (화면 아래 가운데) ----------
+// ---------- 더미: 화면 아래 바닥에 원근감 있게 눕혀 놓음 ----------
+const DECK = { y: -0.085, z: -0.3, tilt: -1.05, scale: 1.7 };       // 카메라 기준 위치(m)와 확대
+function project(v) { const p = v.clone().project(deckCam); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; }
+// 날아가는 카드의 출발점: 맨 위 카드의 화면 위치와 크기(ortho 장면 단위)
 function deckPose() {
-  const W = innerWidth, H = innerHeight, s = H * 0.2 / 0.0856;     // 카드 높이 = 화면의 20%
-  return { x: W / 2, y: -(H - H * 0.17 - 20), s };
+  deck.updateMatrixWorld();
+  const c = project(new THREE.Vector3(0, 0, 0.002).applyMatrix4(deck.matrixWorld));
+  const ppm = innerHeight / (2 * -DECK.z * Math.tan(THREE.MathUtils.degToRad(deckCam.fov / 2)));   // 1m당 픽셀
+  return { x: c.x, y: -c.y, s: ppm * DECK.scale };
 }
 function shuffleDeck() {                                            // 매 판마다 다른 카드 5장을 무작위 위치에 섞음
   const bad = ['metal', 'travel', 'window'];
@@ -241,10 +249,11 @@ function shuffleDeck() {                                            // 매 판�
 }
 const topType = () => deckTypes[TOTAL - left];
 function layoutDeck() {
-  const p = deckPose();
-  deck.position.set(p.x, p.y, 0); deck.scale.setScalar(p.s); deck.rotation.x = -0.28;
+  deck.position.set(0, DECK.y, DECK.z); deck.scale.setScalar(DECK.scale); deck.rotation.x = DECK.tilt;
   deck.children.forEach((c, i) => { c.visible = i >= TOTAL - left; });
-  hintEl.style.bottom = `${innerHeight * 0.27 + 34}px`;
+  deck.updateMatrixWorld();
+  const top = project(new THREE.Vector3(0, 0.0428, 0).applyMatrix4(deck.matrixWorld));   // 카드 윗변 위에 안내
+  hintEl.style.bottom = `${innerHeight - top.y + 14}px`;
   hintEl.style.opacity = phase === 'play' && left > 0 ? 1 : 0;
   const bad = left > 0 && topType() !== 'good';
   hintEl.classList.toggle('bad', bad);
@@ -272,7 +281,7 @@ function tossCard(dir) {                                           // 옆으로 
   haptic();
   const type = topType(), p = deckPose();
   const g = new THREE.Group(), inner = protos[type].clone(); g.add(inner); scene.add(g);
-  g.position.copy(deck.position); g.scale.setScalar(p.s); g.rotation.x = -0.28;
+  g.position.set(p.x, p.y, 40); g.scale.setScalar(p.s); g.rotation.x = DECK.tilt;
   left--; layoutDeck();
   if (type !== 'good') popText(p.x + dir * 70, -p.y - 40, '👍 좋아요');
   flyers.push({ g, inner, mode: 'toss', t: 0, dir, s0: p.s });
@@ -287,7 +296,7 @@ function updateFlyers(dt) {
       if (f.hit && faceFresh()) { f.tx += (face.mx - f.tx) * 0.5; f.ty += (face.my - f.ty) * 0.5; }   // 입을 따라감
       const x = f.x0 + (f.tx - f.x0) * e, y = f.y0 + (f.ty - f.y0) * e - Math.sin(Math.PI * t) * H * 0.08;
       g.position.set(x, -y, 50 + i); g.scale.setScalar(f.s0 + (f.endS - f.s0) * e);
-      g.rotation.set(-0.28 * (1 - e), 0, Math.sin(t * 6) * 0.15);
+      g.rotation.set(DECK.tilt * (1 - e), 0, Math.sin(t * 6) * 0.15);
       f.inner.rotation.y = f.spin * e;
       if (t >= 1) {
         if (!f.good) {                                            // 과자가 아닌 카드를 던지면 감점
@@ -380,9 +389,9 @@ function loop() {
     timerEl.textContent = remain.toFixed(1); timerEl.classList.toggle('low', remain <= 3);
     if (remain <= 0 || (left === 0 && flyers.length === 0)) endGame();
   }
-  deck.rotation.z = Math.sin(now * 2) * 0.02;                     // 더미가 살짝 들썩
+  deck.rotation.z = Math.sin(now * 2) * 0.015;                    // 더미가 살짝 들썩
   updateFlyers(dt); updateParts(dt);
-  renderer.render(scene, camera);
+  renderer.clear(); renderer.render(deckScene, deckCam); renderer.clearDepth(); renderer.render(scene, camera);
 }
 
 async function openGame() {
