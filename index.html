@@ -89,8 +89,11 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #shutter:active span{transform:scale(.88)}
 #shutter{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
 #shutter span{transition:transform .12s,border-radius .2s,width .2s,height .2s,background .2s}
-#shutter.rec{border-color:rgba(255,255,255,.5);background:conic-gradient(#ff3b30 var(--p,0deg),rgba(255,255,255,.18) 0)}
-#shutter.rec span{width:44%;height:44%;border-radius:8px;background:#ff3b30}
+#recBtn{grid-column:2;width:46px;height:46px;padding:0;border-radius:50%;border:3px solid rgba(255,255,255,.92);background:rgba(255,255,255,.12);display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25);-webkit-tap-highlight-color:transparent}
+#recBtn span{width:60%;height:60%;border-radius:50%;background:#ff3b30;transition:all .2s}
+#recBtn.on{background:conic-gradient(#ff3b30 var(--p,0deg),rgba(255,255,255,.18) 0)}
+#recBtn.on span{width:38%;height:38%;border-radius:4px}
+#recBtn:active span{transform:scale(.88)}
 #recTime{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 70px);transform:translateX(-50%);z-index:3;margin:0;padding:6px 14px;border-radius:999px;background:rgba(255,59,48,.9);color:#fff;font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;pointer-events:none}
 #recTime[hidden]{display:none}
 #shotHelp{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 100px);margin:0;text-align:center;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.5);z-index:2;pointer-events:none;opacity:0;transition:opacity .4s}
@@ -197,12 +200,13 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
   <p id="hint">카메라를 준비하고 있어요…</p>
   <div class="hbar bot">
     <button id="thumb" aria-label="방금 찍은 사진 저장" hidden><img alt=""></button>
+    <button id="recBtn" aria-label="녹화 시작"><span></span></button>
     <button id="shutter" aria-label="사진 찍기"><span></span></button>
     <span class="sp" aria-hidden="true"></span>
     <button class="pill" id="handCard">카드 바꾸기</button>
   </div>
   <p id="recTime" hidden>● 00:00</p>
-  <p id="shotHelp">카드가 손에 올라오면 녹화가 시작돼요</p>
+  <p id="shotHelp">빨간 버튼: 녹화 · 흰 버튼: 사진</p>
   <div id="flash"></div>
   <div id="vpv" hidden>
     <video playsinline loop muted></video>
@@ -409,7 +413,7 @@ hand.load = name => new Promise((res, rej) => {
   const put = obj => {
     if (cardMesh) cardRoot.remove(cardMesh);
     cardMesh = buildStack(obj); cardRoot.add(cardMesh); el.dataset.tone = catOf(name);
-    clearFlyers(); stackLeft = STACK_N; roundRec = false; refreshStack();
+    clearFlyers(); stackLeft = STACK_N; refreshStack();
     if (deskHolder) { deskHolder.clear(); deskHolder.add(obj.clone()); }
     res();
   };
@@ -626,6 +630,8 @@ const recC = document.createElement('canvas'), rctx = recC.getContext('2d');
 const recTime = document.getElementById('recTime'), vpv = document.getElementById('vpv'), vpvVideo = vpv.querySelector('video');
 let rec = null, recChunks = [], recStart = 0, recFile = null, pressTimer = 0, pressed = false, recMax = 0;
 const REC_MAX_SEC = 60;
+const recBtn = document.getElementById('recBtn');
+recBtn.addEventListener('click', () => { if (rec) stopRec(); else startRec(); });
 
 function startRec() {
   if (!renderer || rec || !window.MediaRecorder || !recC.captureStream) { setHint('이 기기에서는 녹화를 지원하지 않아요'); return; }
@@ -643,18 +649,20 @@ function startRec() {
     recFile = new File([blob], `ar-card-${Date.now()}.${mime.includes('mp4') ? 'mp4' : 'webm'}`, { type: mime.split(';')[0] });
     rec = null;
     if (recDiscard || !hand.active) { recDiscard = false; return; }   // 화면을 닫으면 버림
-    vpvVideo.src = URL.createObjectURL(blob); vpv.hidden = false; vpvVideo.play().catch(() => {});
+    const showPv = () => { vpvVideo.src = URL.createObjectURL(blob); vpv.hidden = false; vpvVideo.play().catch(() => {}); };
+    if (navigator.canShare && navigator.canShare({ files: [recFile] })) navigator.share({ files: [recFile] }).catch(err => { if (err && err.name !== 'AbortError') showPv(); });
+    else showPv();
   };
   composeTo(rctx, W, H);
   rec.start(250);
   recStart = performance.now();
-  shutter.classList.add('rec'); recTime.hidden = false; haptic();
+  recBtn.classList.add('on'); recBtn.setAttribute('aria-label', '녹화 끝내고 저장'); recTime.hidden = false; haptic();
   recMax = setTimeout(stopRec, REC_MAX_SEC * 1000);
 }
 function stopRec() {
   clearTimeout(recMax);
   if (!rec || rec.state === 'inactive') return;
-  shutter.classList.remove('rec'); recTime.hidden = true; haptic();
+  recBtn.classList.remove('on'); recBtn.setAttribute('aria-label', '녹화 시작'); recTime.hidden = true; haptic();
   try { rec.stop(); } catch (e) { rec = null; }
 }
 // 매 프레임: 녹화 중이면 화면을 영상 캔버스에 합성
@@ -663,7 +671,7 @@ function recFrame() {
   composeTo(rctx, innerWidth, innerHeight);
   const sec = Math.floor((performance.now() - recStart) / 1000);
   recTime.textContent = `● ${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
-  shutter.style.setProperty('--p', `${Math.min(1, (performance.now() - recStart) / (REC_MAX_SEC * 1000)) * 360}deg`);
+  recBtn.style.setProperty('--p', `${Math.min(1, (performance.now() - recStart) / (REC_MAX_SEC * 1000)) * 360}deg`);
 }
 
 // 셔터: 탭하면 사진 (녹화는 카드가 손에 올라오면 자동)
@@ -708,7 +716,7 @@ function nextTravelBg() {
 // ---------- 카드 던지기: 위로 휙 밀면 카드가 날아가 사람 이마에 붙음 (Snakk 카메라 모드) ----------
 // ---------- 카드 더미 던지기: 손 위 10장 중 한 장씩 위로 휙 → 사람 이마에 붙음 ----------
 const STACK_N = 10, STICK_SEC = 1.5;
-let stackLeft = STACK_N, flyers = [], roundRec = false, recDiscard = false, popIn = 1, refillTimer = 0;
+let stackLeft = STACK_N, flyers = [], recDiscard = false, popIn = 1, refillTimer = 0;
 let faceDet = null, face = null, faceAt = 0, lastFaceTime = -1, frameN = 0, hintTimer = 0;
 
 function detectFace() {
@@ -745,7 +753,7 @@ function refreshStack() {
   const travel = catOf(card) === 'travel';
   cardMesh.children.forEach((c, i) => { c.visible = travel ? i === 0 : i >= STACK_N - stackLeft; });
 }
-function refillStack() { stackLeft = STACK_N; roundRec = false; popIn = 0; refreshStack(); }
+function refillStack() { stackLeft = STACK_N; popIn = 0; refreshStack(); }
 function clearFlyers() { flyers.forEach(f => scene.remove(f.g)); flyers = []; }
 
 function throwOne() {
@@ -793,13 +801,8 @@ function updateFlyers(dt) {
       g.rotation.set(0, 0, g.rotation.z + (tz - g.rotation.z) * 0.3);
     }
   }
-  // 녹화: 손에 더미가 올라오면 시작 → 다 던지고 날아간 카드가 모두 사라지면 끝
-  const snack = catOf(card) === 'snack';
-  if (snack && !roundRec && !rec && vpv.hidden && stackLeft === STACK_N && cardRoot.visible && !deskOn) { roundRec = true; startRec(); }
-  if (stackLeft === 0 && flyers.length === 0) {
-    if (rec && roundRec) stopRec();
-    else if (!rec && vpv.hidden && !refillTimer) refillTimer = setTimeout(() => { refillTimer = 0; refillStack(); }, 800);   // 녹화를 못 할 때도 다시 채움
-  }
+  // 다 던지고 날아간 카드가 모두 사라지면 손 위에 다시 10장
+  if (stackLeft === 0 && flyers.length === 0 && !refillTimer) refillTimer = setTimeout(() => { refillTimer = 0; refillStack(); }, 800);
 }
 
 function loop() {
