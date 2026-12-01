@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AR 카드</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AR 카드">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0c1320">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<style>
+/* VOICE: 차분한 제품 쇼룸, 카드 한 장이 주인공
+   IDEA: 발급 전에 카드를 손바닥에 올려보는 매장 진열대
+   PICTURE: 세로로 선 실물 크기 카드 3D, 카메라 위 손바닥 카드
+   COLOUR and TYPE: 짙은 남청 바탕, 민트 포인트 / 시스템 고딕
+   LAYOUT: 카드 선택 → 3D 뷰어 → 버튼 두 개(책상 AR, 손 위) */
+:root{color-scheme:light dark;--bg:light-dark(#eef2f6,#0c1320);--ink:light-dark(#0c1320,#eef2f6);--sub:light-dark(#4d5b6e,#9aa8bb);--acc:#3fc6b0;--panel:light-dark(#ffffff,#152033);--line:light-dark(#cfd8e3,#2a3a55)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;overflow-x:clip;min-height:100dvh;display:flex;flex-direction:column;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{padding:max(22px,calc(env(safe-area-inset-top) + 14px)) 22px 0;max-width:720px;width:100%;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:30px;line-height:1.1;margin:0;letter-spacing:-.01em}
+header p{margin:4px 0 0;color:var(--sub);font-size:14px}
+main{flex:1;display:flex;flex-direction:column;width:100%;margin:0 auto;padding:14px 0 18px;gap:14px}
+.chips{display:flex;gap:8px;padding:0 22px;overflow-x:auto;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;min-height:40px;padding:0 20px;border-radius:12px;border:0;background:light-dark(#e1e7f0,#1a2740);color:var(--ink);font-weight:600;font-size:15px;font-family:inherit;cursor:pointer;transition:background .2s,color .2s}
+.chips button[aria-pressed=true]{background:#1f4bff;color:#fff}
+.rail{--cw:min(64vw,300px);display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:18px calc((100% - var(--cw))/2) 30px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.rail::-webkit-scrollbar{display:none}
+.card{flex:none;width:var(--cw);scroll-snap-align:center;margin:0;perspective:1200px;transition:transform .25s,opacity .25s;transform-origin:50% 60%}
+.flip{position:relative;aspect-ratio:54/85.6;transform-style:preserve-3d;transition:transform .7s cubic-bezier(.2,.8,.2,1);cursor:pointer}
+.card.flipped .flip{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;border-radius:6.5%/4.1%;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 22px 40px -14px rgba(20,40,80,.45),0 4px 10px rgba(20,40,80,.15)}
+.face img{width:100%;height:100%;object-fit:cover;display:block}
+.face.back{transform:rotateY(180deg)}
+.face::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,rgba(255,255,255,.35) 0%,rgba(255,255,255,0) 35%,rgba(255,255,255,0) 70%,rgba(255,255,255,.12));pointer-events:none}
+.card figcaption{text-align:center;margin-top:16px}
+.card figcaption b{display:block;font-size:19px}
+.card figcaption span{color:var(--sub);font-size:13px}
+.dots{display:flex;justify-content:center;gap:6px;margin-top:-6px}
+.dots i{width:6px;height:6px;border-radius:3px;background:var(--line);transition:width .25s,background .25s}
+.dots i.on{width:18px;background:var(--ink)}
+.acts{display:flex;flex-direction:column;gap:10px;padding:4px 22px 0;max-width:520px;width:100%;margin:0 auto}
+.big{min-height:56px;border-radius:18px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-weight:700;font-size:17px;font-family:inherit;cursor:pointer;transition:transform .15s}
+.big:active{transform:scale(.97)}
+.big.acc{background:#0c1320;border-color:#0c1320;color:#fff}
+.big:disabled{opacity:.45}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#status,.note{font-size:13px;color:var(--sub);margin:0;padding:0 22px;text-align:center}
+@media (prefers-reduced-motion:reduce){.flip,.card{transition:none}}
+/* 손 위 모드 */
+#hand{position:fixed;inset:0;background:#000;display:none;z-index:10;touch-action:none;user-select:none;-webkit-user-select:none}
+#hand.on{display:block}
+#hand video,#hand canvas{position:absolute;inset:0;width:100%;height:100%}
+#hand video{object-fit:cover;filter:var(--vf,none);transition:filter .6s}
+#bgc{display:none}
+#hand.vbg #bgc{display:block}
+#hand.vbg video{opacity:0}
+/* 카메라 톤: Snack은 맑고 화사하게, Travel은 햇살 같은 따뜻한 톤 */
+#hand{--vf:brightness(.86) contrast(1.08) saturate(1.2) sepia(.06);--wash:rgba(255,190,160,.6);--wash2:rgba(160,150,255,.4)}
+#hand[data-tone=travel]{--vf:brightness(.86) contrast(1.08) saturate(1.2) sepia(.06);--wash:rgba(255,200,150,.55);--wash2:rgba(150,170,255,.3)}
+#tone,#grain{position:absolute;inset:0;pointer-events:none}
+#tone::before,#tone::after{content:"";position:absolute;inset:0}
+#tone::before{background:radial-gradient(130% 65% at 50% -5%,var(--wash),transparent 65%),linear-gradient(0deg,var(--wash2),transparent 50%);mix-blend-mode:soft-light;transition:background .6s}
+#tone::after{background:radial-gradient(ellipse 85% 75% at 50% 55%,transparent 50%,rgba(30,16,40,.45) 100%),rgba(20,12,30,.08)}
+#grain{inset:-50%;opacity:.07;mix-blend-mode:overlay;z-index:1;background-size:180px;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");animation:grain .9s steps(5) infinite}
+@keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-4%,3%)}40%{transform:translate(3%,-5%)}60%{transform:translate(-2%,5%)}80%{transform:translate(5%,1%)}100%{transform:translate(0,0)}}
+@media (prefers-reduced-motion:reduce){#grain{animation:none}}
+#hand.mirror video{transform:scaleX(-1)}
+.hbar{position:absolute;left:0;right:0;display:flex;justify-content:space-between;gap:10px;padding:14px 16px;z-index:2}
+.hbar.top{top:env(safe-area-inset-top)}
+.hbar.bot{bottom:calc(env(safe-area-inset-bottom) + 10px);display:grid;grid-template-columns:1fr 46px auto 46px 1fr;align-items:center;gap:14px}
+.sp{grid-column:4}
+#thumb{justify-self:start;width:54px;height:54px;padding:0;border-radius:14px;overflow:hidden;border:2px solid rgba(255,255,255,.9);background:#000;box-shadow:0 6px 18px rgba(0,0,0,.3);cursor:pointer}
+#thumb[hidden]{display:block;visibility:hidden}
+#thumb img{width:100%;height:100%;object-fit:cover;display:block}
+#shutter{grid-column:3;width:78px;height:78px;padding:5px;border-radius:50%;border:4px solid rgba(255,255,255,.92);background:rgba(255,255,255,.08);box-shadow:0 6px 22px rgba(0,0,0,.28);cursor:pointer;display:grid;place-items:center}
+#shutter span{display:block;width:100%;height:100%;border-radius:50%;background:#fff;transition:transform .12s}
+#shutter:active span{transform:scale(.88)}
+#shutter{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+#shutter span{transition:transform .12s,border-radius .2s,width .2s,height .2s,background .2s}
+#recBtn{grid-column:2;width:46px;height:46px;padding:0;border-radius:50%;border:3px solid rgba(255,255,255,.92);background:rgba(255,255,255,.12);display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25);-webkit-tap-highlight-color:transparent}
+#recBtn span{width:60%;height:60%;border-radius:50%;background:#ff3b30;transition:all .2s}
+#recBtn.on{background:conic-gradient(#ff3b30 var(--p,0deg),rgba(255,255,255,.18) 0)}
+#recBtn.on span{width:38%;height:38%;border-radius:4px}
+#recBtn:active span{transform:scale(.88)}
+#recTime{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 70px);transform:translateX(-50%);z-index:3;margin:0;padding:6px 14px;border-radius:999px;background:rgba(255,59,48,.9);color:#fff;font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;pointer-events:none}
+#recTime[hidden]{display:none}
+#shotHelp{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 100px);margin:0;text-align:center;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.5);z-index:2;pointer-events:none;opacity:0;transition:opacity .4s}
+#shotHelp.on{opacity:1}
+#vpv{position:absolute;inset:0;z-index:6;background:rgba(8,10,16,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 20px)}
+#vpv[hidden]{display:none}
+#vpv video{max-width:100%;max-height:72vh;border-radius:18px;background:#000}
+#vpv .row2{display:flex;gap:12px}
+#handCard{justify-self:end;grid-column:4 / 6;padding:0 14px}
+#thumb{grid-column:1}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5}
+#flash.go{animation:flash .45s ease-out}
+@keyframes flash{0%{opacity:.85}100%{opacity:0}}
+#pv{position:absolute;inset:0;z-index:6;background:rgba(8,10,16,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 20px)}
+#pv[hidden]{display:none}
+#pv img{max-width:100%;max-height:70vh;border-radius:18px;-webkit-touch-callout:default}
+#pv p{margin:0;color:#fff;font-size:15px}
+.pill[aria-pressed=true]{background:linear-gradient(180deg,rgba(120,240,220,.45),rgba(63,198,176,.22));border-color:rgba(160,255,235,.6)}
+.pill{min-height:46px;padding:0 20px;border-radius:999px;color:#0c1320;font-weight:600;font-size:15px;font-family:inherit;cursor:pointer;background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.5));border:1px solid rgba(255,255,255,.9);box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(255,255,255,.4),0 8px 24px rgba(0,0,0,.16);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);transition:transform .15s,background .2s}
+.pill:active{transform:scale(.95)}
+.pill[aria-pressed=false]{background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.2));color:rgba(12,19,32,.7)}
+.pill{min-height:46px;padding:0 20px;border-radius:999px;color:#fff;font-weight:600;font-size:15px;font-family:inherit;cursor:pointer;text-shadow:0 1px 2px rgba(0,0,0,.35);background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.08));border:1px solid rgba(255,255,255,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(255,255,255,.12),0 8px 24px rgba(0,0,0,.18);backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);transition:transform .15s,background .2s}
+.pill:active{transform:scale(.95)}
+#hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:18px 26px;border-radius:28px;max-width:82vw;width:max-content;z-index:2;pointer-events:none;text-align:center;color:#fff;font-weight:700;font-size:17px;line-height:1.4;letter-spacing:-.01em;text-shadow:0 1px 8px rgba(0,0,0,.35);background:radial-gradient(120% 90% at 20% 0%,rgba(255,255,255,.32),rgba(255,255,255,.06) 55%),linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.45);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.75),inset 0 -1px 0 rgba(255,255,255,.18),inset 0 0 24px rgba(255,255,255,.12),0 12px 36px rgba(0,0,0,.22);backdrop-filter:blur(18px) saturate(200%) brightness(1.05);-webkit-backdrop-filter:blur(18px) saturate(200%) brightness(1.05);transition:opacity .25s}
+#touch{position:absolute;left:0;top:0;z-index:2;margin:0;color:#fff;font-weight:800;font-size:22px;letter-spacing:.01em;text-shadow:0 2px 10px rgba(0,0,0,.45);pointer-events:none;opacity:0;transition:opacity .25s;will-change:transform}
+#touch .tt{display:block;text-align:center;animation:bob 1.4s ease-in-out infinite}
+#touch .arw{display:none;flex-direction:column-reverse;align-items:center;gap:2px;margin-bottom:6px}
+#touch.throw .arw{display:flex}
+#touch .arw i{width:14px;height:14px;border-left:4px solid #fff;border-top:4px solid #fff;border-radius:2px;transform:rotate(45deg);opacity:0;filter:drop-shadow(0 1px 4px rgba(0,0,0,.4));animation:ding 1.2s ease-out infinite}
+#touch .arw i:nth-child(2){animation-delay:.2s}
+#touch .arw i:nth-child(3){animation-delay:.4s}
+@keyframes ding{0%{opacity:0;transform:translateY(6px) rotate(45deg)}25%{opacity:1;transform:translateY(0) rotate(45deg)}60%{opacity:1}100%{opacity:0;transform:translateY(-6px) rotate(45deg)}}
+@keyframes bob{50%{transform:translateY(-6px)}}
+@media (prefers-reduced-motion:reduce){#touch .tt,#touch .arw i{animation:none;opacity:1}}
+#x{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:16px;z-index:3;width:46px;height:46px;padding:0;display:grid;place-items:center}
+#x svg{width:18px;height:18px}
+#hapt{position:absolute;left:-9999px;top:0;opacity:0;pointer-events:none}
+#tip{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 18px);transform:translate(-50%,-8px);z-index:2;margin:0;padding:10px 18px;border-radius:999px;color:#fff;font-weight:700;font-size:15px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .3s,transform .3s;text-shadow:0 1px 6px rgba(0,0,0,.35);background:radial-gradient(120% 120% at 20% 0%,rgba(255,255,255,.3),rgba(255,255,255,.06) 60%);border:1px solid rgba(255,255,255,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 8px 24px rgba(0,0,0,.2);backdrop-filter:blur(18px) saturate(200%);-webkit-backdrop-filter:blur(18px) saturate(200%)}
+#tip.on{opacity:1;transform:translate(-50%,0)}
+#hint small{display:block;margin-top:4px;font-weight:500;font-size:13px;opacity:.85}
+@media (prefers-reduced-motion:reduce){#hint{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>My Cards</h1>
+    <p>넘겨 보고, 눌러서 뒷면까지 확인해요</p>
+  </div>
+</header>
+<main>
+  <div class="chips" role="group" aria-label="카드 종류">
+    <button data-cat="snack" aria-pressed="true">Snakk</button>
+    <button data-cat="travel" aria-pressed="false">Travel</button>
+  </div>
+  <div class="rail" id="rail">
+    <figure class="card" data-card="snack">
+      <div class="flip" role="button" tabindex="0" aria-label="Snakk 카드 뒤집기">
+        <div class="face"><img src="img/snack_front.jpg" alt="Snakk 카드 앞면"></div>
+        <div class="face back"><img src="img/snack_back.jpg" alt="Snakk 카드 뒷면"></div>
+      </div>
+      <figcaption><b>Snakk</b><span>Heritage Refresh · Daily Dose</span></figcaption>
+    </figure>
+    <figure class="card" data-card="snack2">
+      <div class="flip" role="button" tabindex="0" aria-label="Snakk Cookie 카드 뒤집기">
+        <div class="face"><img src="img/snack2_front.jpg" alt="Snakk Cookie 카드 앞면"></div>
+        <div class="face back"><img src="img/snack2_back.jpg" alt="Snakk Cookie 카드 뒷면"></div>
+      </div>
+      <figcaption><b>Snakk Cookie</b><span>갓 구운 쿠키 카드</span></figcaption>
+    </figure>
+    <figure class="card" data-card="travel">
+      <div class="flip" role="button" tabindex="0" aria-label="Travel 카드 뒤집기">
+        <div class="face"><img src="img/travel_front.jpg" alt="Travel 카드 앞면"></div>
+        <div class="face back"><img src="img/travel_back.jpg" alt="Travel 카드 뒷면"></div>
+      </div>
+      <figcaption><b>Travel</b><span>Boarding pass · Travel card</span></figcaption>
+    </figure>
+    <figure class="card" data-card="travel2">
+      <div class="flip" role="button" tabindex="0" aria-label="Travel Window 카드 뒤집기">
+        <div class="face"><img src="img/travel2_front.jpg" alt="Travel Window 카드 앞면"></div>
+        <div class="face back"><img src="img/travel2_back.jpg" alt="Travel Window 카드 뒷면"></div>
+      </div>
+      <figcaption><b>Travel Window</b><span>창가 자리 · Travel card</span></figcaption>
+    </figure>
+  </div>
+  <div class="dots" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></div>
+  <div class="acts">
+    <button class="big acc" id="handBtn">손 위에 올려보기</button>
+  </div>
+  <p id="status"></p>
+  <p class="note" id="install">앱처럼 쓰려면 Safari 공유 버튼 → <b>홈 화면에 추가</b></p>
+</main>
+
+<section id="hand" aria-label="손 위 카드 보기">
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="bgc"></canvas>
+  <div id="tone"></div>
+  <canvas id="gl"></canvas>
+  <div id="grain"></div>
+  <button class="pill" id="x" aria-label="닫기"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 3l12 12M15 3L3 15"/></svg></button>
+  <label id="hapt" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
+  <p id="tip">상대방에게 던져보세요 ✨</p>
+  <p id="touch"><span class="arw" aria-hidden="true"><i></i><i></i><i></i></span><span class="tt">Touch!</span></p>
+  <p id="hint">카메라를 준비하고 있어요…</p>
+  <div class="hbar bot">
+    <button id="thumb" aria-label="방금 찍은 사진 저장" hidden><img alt=""></button>
+    <button id="recBtn" aria-label="녹화 시작"><span></span></button>
+    <button id="shutter" aria-label="사진 찍기"><span></span></button>
+    <span class="sp" aria-hidden="true"></span>
+    <button class="pill" id="handCard">카드 바꾸기</button>
+  </div>
+  <p id="recTime" hidden>● 00:00</p>
+  <p id="shotHelp">빨간 버튼: 녹화 · 흰 버튼: 사진</p>
+  <div id="flash"></div>
+  <div id="vpv" hidden>
+    <video playsinline loop muted></video>
+    <div class="row2"><button class="pill" id="vpvClose">닫기</button><button class="pill" id="vpvSave">저장하기</button></div>
+  </div>
+  <div id="pv" hidden>
+    <img alt="찍은 사진">
+    <p>사진을 길게 눌러 <b>사진 앱에 저장</b>하세요</p>
+    <button class="pill" id="pvClose">닫기</button>
+  </div>
+</section>
+
+<script type="module">
+{
+const CARDS = { snack: 'models/snack.glb', snack2: 'models/snack2.glb', travel: 'models/travel.glb', travel2: 'models/travel2.glb' };
+const ORDER = Object.keys(CARDS);
+const catOf = id => id.startsWith('travel') ? 'travel' : 'snack';   // 카드 종류: snack(Snakk) / travel
+let card = 'snack';
+const status = document.getElementById('status');
+
+// ---------- 카드 둘러보기 ----------
+const rail = document.getElementById('rail');
+const cardsEl = [...rail.querySelectorAll('.card')];
+const chips = [...document.querySelectorAll('.chips button')];
+const dots = [...document.querySelectorAll('.dots i')];
+const setActive = name => {
+  card = name;
+  chips.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cat === catOf(name))));
+  const i = cardsEl.findIndex(c => c.dataset.card === name);
+  dots.forEach((d, j) => d.classList.toggle('on', j === i));
+  document.getElementById('handBtn').textContent = catOf(name) === 'travel' ? '세계여행하기' : '손 위에 올려보기';
+};
+const scrollToCard = (name, smooth = true) => {
+  const c = cardsEl.find(c => c.dataset.card === name);
+  rail.scrollTo({ left: c.offsetLeft - (rail.clientWidth - c.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' });
+};
+const pick = name => {
+  setActive(name); scrollToCard(name, !hand.active);
+  if (hand.active) hand.load(name).catch(() => {});
+};
+chips.forEach(b => b.addEventListener('click', () => { if (catOf(card) !== b.dataset.cat) pick(ORDER.find(id => catOf(id) === b.dataset.cat)); }));
+// 스크롤 위치에 따라 가운데 카드는 크게, 옆 카드는 작고 옅게
+const onScroll = () => {
+  const mid = rail.scrollLeft + rail.clientWidth / 2;
+  let best = null, bd = 1e9;
+  for (const c of cardsEl) {
+    const d = (c.offsetLeft + c.offsetWidth / 2 - mid) / c.offsetWidth;
+    const t = Math.min(1, Math.abs(d));
+    c.style.transform = `scale(${1 - 0.14 * t}) rotateY(${Math.max(-1, Math.min(1, d)) * -8}deg)`;
+    c.style.opacity = String(1 - 0.35 * t);
+    if (Math.abs(d) < bd) { bd = Math.abs(d); best = c; }
+  }
+  if (best && best.dataset.card !== card) setActive(best.dataset.card);
+};
+rail.addEventListener('scroll', () => requestAnimationFrame(onScroll), { passive: true });
+addEventListener('resize', onScroll);
+requestAnimationFrame(onScroll);
+// 가운데 카드를 누르면 뒤집기, 옆 카드를 누르면 가운데로
+cardsEl.forEach(c => {
+  const flip = c.querySelector('.flip');
+  const act = () => c.dataset.card === card ? c.classList.toggle('flipped') : pick(c.dataset.card);
+  flip.addEventListener('click', act);
+  flip.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
+});
+rail.addEventListener('keydown', e => {
+  const i = cardsEl.findIndex(c => c.dataset.card === card);
+  if (e.key === 'ArrowRight' && i < cardsEl.length - 1) pick(cardsEl[i + 1].dataset.card);
+  if (e.key === 'ArrowLeft' && i > 0) pick(cardsEl[i - 1].dataset.card);
+});
+
+// ---------- 손 위 모드 ----------
+const hand = { active: false };
+const el = document.getElementById('hand');
+const video = document.getElementById('cam');
+const hint = document.getElementById('hint');
+const touchEl = document.getElementById('touch');
+const tipEl = document.getElementById('tip');
+// 햅틱: Android는 vibrate, iPhone(iOS 18+)은 숨긴 스위치를 토글해 시스템 햅틱을 냄
+const haptEl = document.getElementById('hapt');
+const haptic = () => { try { if (navigator.vibrate) navigator.vibrate(12); else haptEl.click(); } catch (e) {} };
+const canvas = document.getElementById('gl');
+const cur = { x: 0, y: 0, s: 1, roll: 0 };
+const CARD_SCALE = 1.1;                 // 손 위 카드 크기: 실물보다 10% 크게
+let spinAnim = null;
+// 책상 모드: 손이 없고 폰이 아래를 향하면 카드를 책상 위에 눕혀 놓음 (기기 방향 센서 기반 3DOF)
+let deskScene, deskCam, deskRoot, deskSpin, deskHolder, deskOn = false, anchor = null, orient = null, motionAsked = false;
+const CAM_H = 0.2;                      // 폰과 책상 사이 가정 높이(m) — 낮을수록 카드가 크게 보임
+const DESK_SCALE = 1.1;                 // 책상 위 카드 추가 확대
+const flip = { angle: 0, from: 0, to: 0, t: 1 }; // 책상 카드 뒤집기                     // 탭하면 한 바퀴 도는 애니메이션
+let fxOn = true;
+let yaw = 0, yawTarget = 0, autoSpin = true, dragX = null, shadow;
+let THREE, renderer, scene, camera, cardRoot, cardMesh, landmarker, stream, facing = 'environment', raf = 0, lastVideoTime = -1, lostAt = 0, haveFix = false;
+const loaded = {};
+
+const setHint = (t, sub) => { hint.textContent = t; if (sub) { const sm = document.createElement('small'); sm.textContent = sub; hint.append(sm); } hint.style.opacity = t ? 1 : 0; };
+
+async function setup() {
+  THREE = await import('three');
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
+  const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+  renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.88;
+  scene = new THREE.Scene();
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.6));
+  const dl = new THREE.DirectionalLight(0xffffff, 1.2); dl.position.set(0.3, 1, 1); scene.add(dl);
+  camera = new THREE.OrthographicCamera(0, 1, 0, -1, -10000, 10000);
+  cardRoot = new THREE.Group(); cardRoot.visible = false; scene.add(cardRoot);
+  // 손바닥 위 그림자
+  const sc = document.createElement('canvas'); sc.width = sc.height = 128;
+  const g = sc.getContext('2d'), rg = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  rg.addColorStop(0, 'rgba(0,0,0,.45)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
+  shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }));
+  shadow.visible = false; shadow.position.z = -5000; shadow.renderOrder = -1; shadow.material.depthTest = false; scene.add(shadow);
+  deskScene = new THREE.Scene(); deskScene.environment = scene.environment;
+  deskScene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.6));
+  const dl2 = new THREE.DirectionalLight(0xffffff, 1.1); dl2.position.set(0.4, 1, 0.3); deskScene.add(dl2);
+  deskCam = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.01, 20);
+  deskRoot = new THREE.Group(); deskRoot.visible = false; deskScene.add(deskRoot);
+  const ds = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.12), new THREE.MeshBasicMaterial({ map: shadow.material.map, transparent: true, depthWrite: false }));
+  ds.rotation.x = -Math.PI / 2; ds.position.y = 0.0003; deskRoot.add(ds);
+  deskSpin = new THREE.Group(); deskRoot.add(deskSpin);
+  deskHolder = new THREE.Group(); deskHolder.rotation.x = -Math.PI / 2; deskHolder.position.y = 0.0015; deskSpin.add(deskHolder);
+  deskRoot.scale.setScalar(CARD_SCALE * DESK_SCALE);
+  renderer.autoClear = false;
+  hand.loader = new GLTFLoader();
+  const files = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  landmarker = await vision.HandLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: 'GPU' },
+    runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.5
+  });
+  try {
+    faceDet = await vision.FaceDetector.createFromOptions(files, {
+      baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite', delegate: 'GPU' },
+      runningMode: 'VIDEO', minDetectionConfidence: 0.4
+    });
+  } catch (e) { console.warn('face detector', e); }
+  addEventListener('resize', resize);
+}
+
+// ---------- 화면 전체에 떠다니는 오브젝트 (Snack: 이모지, Travel: 구름) ----------
+// d: 깊이 0(멀리)~1(가까이). 멀수록 작고 흐리고 옅게, 카드 뒤로 지나감
+const rnd = (a, b) => a + Math.random() * (b - a);
+function softTex(draw, size) {           // 큰 캔버스에 그린 뒤 작은 캔버스로 줄여 흐림 효과
+  const big = document.createElement('canvas'); big.width = big.height = 160; draw(big.getContext('2d'));
+  let c = big;
+  if (size < 160) { c = document.createElement('canvas'); c.width = c.height = size; c.getContext('2d').drawImage(big, 0, 0, size, size); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; return t;
+}
+const blurSize = d => d < 0.3 ? 14 : d < 0.5 ? 26 : d < 0.68 ? 56 : 160;
+const drawEmoji = ch => g => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '124px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.fillText(ch, 80, 88); };
+// ---------- 카드를 돌릴 때마다 이모지가 흩어지듯 터져 나옴 ----------
+const EMOJI = {
+  snack: ['😉', '👻', '🍩', '🍅', '📷', '🌤️', '✨', '🎈', '💸', '🪙', '🎁', '💖', '🛍️', '🍦', '⭐', '🎉', '🍿', '🧃'],
+  travel: ['✈️', '☁️', '🧳', '🗺️', '🏝️', '🗽', '🗼', '🌍', '🛫', '🏖️', '🌴', '🎫', '🧭', '🚢', '🗻', '📸', '🍹', '💱', '🛂', '🎒', '🏰']
+};
+const texCache = {};
+const emojiTex = (ch, d) => { const k = ch + blurSize(d); return texCache[k] || (texCache[k] = softTex(drawEmoji(ch), blurSize(d))); };
+const parts = [];
+let fxGroup;
+
+function burst(at) {
+  if (!fxOn || !cardRoot || !(at || cardRoot.visible || deskOn)) return;
+  if (!fxGroup) { fxGroup = new THREE.Group(); scene.add(fxGroup); }
+  const list = EMOJI[catOf(card)], n = 14;
+  const k = Math.min(innerWidth, innerHeight) / 390;
+  const cx = at ? at.x : cur.x, cy = at ? at.y : cur.y + 0.0428 * cur.s * CARD_SCALE; // 카드 중심
+  for (let i = 0; i < n; i++) {
+    const d = Math.random();                                 // 0 멀리 ~ 1 가까이
+    const ch = list[Math.floor(Math.random() * list.length)];
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex(ch, d), transparent: true, depthWrite: false, opacity: 0 }));
+    fxGroup.add(sp);
+    const a = (i / n) * Math.PI * 2 + rnd(-0.3, 0.3), v = rnd(260, 620) * k * (0.6 + 0.6 * d);
+    parts.push({ sp, d, x: cx, y: cy, z: rnd(-1, 1) * 400,
+      vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.85 + 80 * k, vz: (d - 0.5) * 2400,
+      size: (24 + 58 * d) * k, life: 0, max: rnd(1.5, 2.3), spin: rnd(-1.5, 1.5) });
+  }
+}
+
+function updateBurst(dt) {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    p.life += dt;
+    const t = p.life / p.max;
+    if (t >= 1) { fxGroup.remove(p.sp); p.sp.material.dispose(); parts.splice(i, 1); continue; }
+    const drag = Math.exp(-2.4 * dt);
+    p.vx *= drag; p.vy = p.vy * drag + 40 * dt; p.vz *= drag;   // 점점 느려지며 살짝 떠오름
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    p.sp.position.set(p.x, p.y, p.z);
+    const grow = t < 0.18 ? 1 - Math.pow(1 - t / 0.18, 3) * 1.0 : 1;  // 톡 튀어나오기
+    const sz = p.size * (0.3 + 0.7 * grow);
+    p.sp.scale.set(sz, sz, 1);
+    p.sp.material.rotation += p.spin * dt;
+    p.sp.material.opacity = (0.4 + 0.6 * p.d) * Math.min(1, t / 0.08) * (t > 0.6 ? 1 - (t - 0.6) / 0.4 : 1);
+  }
+}
+
+const opaque = o => o.traverse(m => { if (m.material) { m.material.transparent = false; m.material.depthWrite = true; m.material.alphaTest = 0; } });   // 카드가 비쳐 보이지 않게
+hand.load = name => new Promise((res, rej) => {
+  const put = obj => {
+    if (cardMesh) cardRoot.remove(cardMesh);
+    cardMesh = buildStack(obj); cardRoot.add(cardMesh); el.dataset.tone = catOf(name);
+    clearFlyers(); stackLeft = STACK_N; refreshStack();
+    if (deskHolder) { deskHolder.clear(); deskHolder.add(obj.clone()); }
+    res();
+  };
+  if (loaded[name]) return put(loaded[name]);
+  hand.loader.load(CARDS[name], g => {
+    const o = new THREE.Group(); g.scene.position.y = -0.0428; o.add(g.scene); opaque(o); // 카드 중심을 원점으로
+    loaded[name] = o; put(o);
+  }, undefined, rej);
+});
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  Object.assign(camera, { left: 0, right: w, top: 0, bottom: -h }); camera.updateProjectionMatrix();
+  if (deskCam) { deskCam.aspect = w / h; deskCam.updateProjectionMatrix(); }
+}
+
+async function startCam() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  video.srcObject = stream; await video.play();
+  el.classList.toggle('mirror', facing === 'user');
+}
+
+// 기기 방향(deviceorientation) → 3D 카메라 회전 (세로 화면 기준)
+addEventListener('deviceorientation', e => { if (e.beta !== null) orient = { a: e.alpha || 0, b: e.beta, g: e.gamma || 0 }; });
+function askMotion() {                    // iOS는 버튼을 누른 순간에만 권한 요청 가능
+  if (motionAsked) return; motionAsked = true;
+  const D = window.DeviceOrientationEvent;
+  if (D && typeof D.requestPermission === 'function') D.requestPermission().catch(() => {});
+}
+function updateDeskCam() {
+  if (!orient || !deskCam) return false;
+  const d = Math.PI / 180;
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(orient.b * d, orient.a * d, -orient.g * d, 'YXZ'));
+  q.multiply(new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2));
+  deskCam.quaternion.slerp(q, 0.5);
+  return true;
+}
+
+// 영상 좌표(0~1) → 화면 픽셀 (object-fit: cover 보정)
+function toScreen(p) {
+  const vw = video.videoWidth, vh = video.videoHeight, W = innerWidth, H = innerHeight;
+  const s = Math.max(W / vw, H / vh), ox = (W - vw * s) / 2, oy = (H - vh * s) / 2;
+  let x = p.x * vw * s + ox; const y = p.y * vh * s + oy;
+  if (facing === 'user') x = W - x;
+  return { x, y, s: s * vw };
+}
+
+// 손바닥 위에 카드를 세로로 세움: 위치·크기·기울기만 손을 따름
+function pose(lm, wl) {
+  const mir = facing === 'user' ? -1 : 1;
+  const P = lm.map(toScreen);
+  const d2 = (a, b) => Math.hypot(P[a].x - P[b].x, P[a].y - P[b].y);
+  const d3 = (a, b) => Math.hypot((wl[a].x - wl[b].x), (wl[a].y - wl[b].y));
+  const scale = (d2(5, 17) + d2(0, 9)) / Math.max(1e-4, d3(5, 17) + d3(0, 9));
+  const cx = (P[0].x + P[5].x + P[9].x + P[13].x + P[17].x) / 5;
+  const cy = (P[0].y + P[5].y + P[9].y + P[13].y + P[17].y) / 5;
+  // 손 좌우 기울기(손목→새끼·검지 뿌리 라인)를 조금만 반영
+  const ang = Math.atan2(P[5].y - P[17].y, P[5].x - P[17].x);
+  let roll = ang; while (roll > Math.PI / 2) roll -= Math.PI; while (roll < -Math.PI / 2) roll += Math.PI;
+  roll = Math.max(-0.3, Math.min(0.3, -roll * 0.5));
+  return { x: cx, y: -cy, scale, roll, palmW: d2(5, 17), P };
+}
+// ---------- Travel 가상 배경: 여행 사진 위에 손만 오려서 합성 ----------
+// 사진은 페이지를 새로 불러올 때 한 번만 무작위로 고름
+const TRAVEL_BGS = ['bg/travel1.jpg', 'bg/travel2.jpg', 'bg/travel3.jpg', 'bg/travel4.jpg', 'bg/travel5.jpg'];
+const bgImgs = TRAVEL_BGS.map(u => { const im = new Image(); im.src = u; return im; });
+let bgIdx = Math.floor(Math.random() * TRAVEL_BGS.length), bgPrev = null, bgFade = 1;
+let travelBg = bgImgs[bgIdx];
+const bgc = document.getElementById('bgc'), bctx = bgc.getContext('2d');
+const maskC = document.createElement('canvas'), mctx = maskC.getContext('2d', { willReadFrequently: true });
+const armC = document.createElement('canvas'), actx = armC.getContext('2d', { willReadFrequently: true });
+const vidC = document.createElement('canvas'), vctx = vidC.getContext('2d', { willReadFrequently: true });
+const handC = document.createElement('canvas'), hctx = handC.getContext('2d');
+let handPts = null;
+
+// 이미지·영상을 화면에 cover로 그리기
+function coverRect(w, h, W, H) { const s = Math.max(W / w, H / h); return [(W - w * s) / 2, (H - h * s) / 2, w * s, h * s]; }
+
+function drawVirtualBg() {
+  const on = catOf(card) === 'travel' && travelBg.complete && travelBg.naturalWidth > 0;
+  el.classList.toggle('vbg', on);
+  if (!on) return;
+  const W = innerWidth, H = innerHeight, k = Math.min(devicePixelRatio, 1.5);
+  if (bgc.width !== Math.round(W * k) || bgc.height !== Math.round(H * k)) {
+    bgc.width = handC.width = Math.round(W * k); bgc.height = handC.height = Math.round(H * k);
+    maskC.width = armC.width = vidC.width = Math.round(W / 2); maskC.height = armC.height = vidC.height = Math.round(H / 2);   // 절반 해상도 마스크 → 확대하면 가장자리가 부드러움
+  }
+  bctx.setTransform(k, 0, 0, k, 0, 0);
+  const paint = im => bctx.drawImage(im, ...coverRect(im.naturalWidth, im.naturalHeight, W, H));
+  if (bgPrev && bgFade < 1 && bgPrev.naturalWidth) {   // 이전 사진 위로 새 사진이 서서히 나타남
+    paint(bgPrev); bgFade = Math.min(1, bgFade + 0.045);
+    bctx.globalAlpha = bgFade; paint(travelBg); bctx.globalAlpha = 1;
+  } else paint(travelBg);
+  if (catOf(card) === 'travel' || !handPts || video.readyState < 2) return;   // Travel은 사진만
+  // 1) 손 모양 마스크(관절 기반) + 피부색으로 다듬기
+  const P = handPts, pw = Math.hypot(P[5].x - P[17].x, P[5].y - P[17].y);
+  const mw = maskC.width, mh = maskC.height, ms = mw / W;
+  const shape = (c, armOnly) => {
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, mw, mh); c.setTransform(ms, 0, 0, ms, 0, 0);
+    c.fillStyle = c.strokeStyle = '#fff'; c.lineCap = c.lineJoin = 'round';
+    if (armOnly) {   // 손목 → 팔 (옷소매 포함, 피부색 보정 안 함)
+      const dx = P[0].x - P[9].x, dy = P[0].y - P[9].y, dl = Math.hypot(dx, dy) || 1;
+      c.lineWidth = pw * 0.8; c.beginPath(); c.moveTo(P[0].x - dx / dl * pw * 0.15, P[0].y - dy / dl * pw * 0.15); c.lineTo(P[0].x + dx / dl * pw * 3, P[0].y + dy / dl * pw * 3); c.stroke();
+      return;
+    }
+    c.beginPath(); [0, 1, 2, 5, 9, 13, 17].forEach((i, j) => j ? c.lineTo(P[i].x, P[i].y) : c.moveTo(P[i].x, P[i].y)); c.closePath(); c.fill();
+    c.lineWidth = pw * 0.36; c.stroke();
+    const chain = (ids, w) => { c.lineWidth = w; c.beginPath(); ids.forEach((i, j) => j ? c.lineTo(P[i].x, P[i].y) : c.moveTo(P[i].x, P[i].y)); c.stroke(); };
+    chain([1, 2, 3, 4], pw * 0.34);
+    [[5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]].forEach(f => chain(f, pw * 0.3));
+  };
+  shape(mctx, false); const hm = mctx.getImageData(0, 0, mw, mh);
+  shape(actx, true); const am = actx.getImageData(0, 0, mw, mh).data;
+  // 저해상도 영상에서 손바닥 가운데 피부색(Cb, Cr) 추출
+  vctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (facing === 'user') { vctx.translate(mw, 0); vctx.scale(-1, 1); }
+  vctx.drawImage(video, ...coverRect(video.videoWidth, video.videoHeight, mw, mh));
+  const vd = vctx.getImageData(0, 0, mw, mh).data, md = hm.data;
+  const cx = (P[0].x + P[5].x + P[9].x + P[13].x + P[17].x) / 5 * ms, cy = (P[0].y + P[5].y + P[9].y + P[13].y + P[17].y) / 5 * ms;
+  const rr = Math.max(2, pw * 0.14 * ms);
+  let sb = 0, sr = 0, n = 0;
+  for (let y = Math.max(0, cy - rr | 0); y < Math.min(mh, cy + rr); y++) for (let x = Math.max(0, cx - rr | 0); x < Math.min(mw, cx + rr); x++) {
+    const i = (y * mw + x) * 4, R = vd[i], G = vd[i + 1], B = vd[i + 2];
+    sb += -0.1687 * R - 0.3313 * G + 0.5 * B; sr += 0.5 * R - 0.4187 * G - 0.0813 * B; n++;
+  }
+  const cb0 = sb / n, cr0 = sr / n;
+  for (let i = 0; i < md.length; i += 4) {
+    let a = md[i + 3];
+    if (a) {   // 손 모양 안에서 피부색과 많이 다른 픽셀(벽·배경)은 빼기
+      const R = vd[i], G = vd[i + 1], B = vd[i + 2];
+      const d = Math.hypot(-0.1687 * R - 0.3313 * G + 0.5 * B - cb0, 0.5 * R - 0.4187 * G - 0.0813 * B - cr0);
+      a = a * Math.max(0, Math.min(1, (26 - d) / 12));
+    }
+    md[i + 3] = Math.max(a, am[i + 3]); md[i] = md[i + 1] = md[i + 2] = 255;
+  }
+  mctx.setTransform(1, 0, 0, 1, 0, 0); mctx.putImageData(hm, 0, 0);
+  // 2) 카메라 영상을 그리고 마스크 모양만 남기기
+  hctx.setTransform(1, 0, 0, 1, 0, 0); hctx.globalCompositeOperation = 'source-over'; hctx.clearRect(0, 0, handC.width, handC.height);
+  hctx.setTransform(k, 0, 0, k, 0, 0);
+  if (facing === 'user') { hctx.translate(W, 0); hctx.scale(-1, 1); }
+  hctx.drawImage(video, ...coverRect(video.videoWidth, video.videoHeight, W, H));
+  hctx.setTransform(1, 0, 0, 1, 0, 0); hctx.globalCompositeOperation = 'destination-in';
+  hctx.imageSmoothingEnabled = true; hctx.drawImage(maskC, 0, 0, handC.width, handC.height);
+  hctx.globalCompositeOperation = 'source-over';
+  // 3) 사진 위에 손 합성
+  bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.drawImage(handC, 0, 0);
+}
+
+// ---------- 셔터: AR 화면을 사진으로 저장 ----------
+const shutter = document.getElementById('shutter'), thumb = document.getElementById('thumb');
+const flashEl = document.getElementById('flash'), pv = document.getElementById('pv');
+let lastShot = null;
+
+function captureFrame() {
+  const W = innerWidth, H = innerHeight, k = Math.min(devicePixelRatio, 2);
+  const c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k);
+  const x = c.getContext('2d'); x.scale(k, k);
+  // 3D 화면을 지금 다시 그려서 바로 읽음
+  drawVirtualBg();
+  renderer.clear(); if (deskOn) renderer.render(deskScene, deskCam); renderer.clearDepth(); renderer.render(scene, camera);
+  composeTo(x, W, H);
+  return c;
+}
+
+// 화면 그대로 합성: 배경 → 톤 → 카드·이모지 (사진·녹화 공용)
+function composeTo(x, W, H) {
+  // 배경: 여행 사진 합성 화면 또는 카메라 영상
+  if (el.classList.contains('vbg')) x.drawImage(bgc, 0, 0, W, H);
+  else if (video.videoWidth) {
+    x.save(); if (facing === 'user') { x.translate(W, 0); x.scale(-1, 1); }
+    x.drawImage(video, ...coverRect(video.videoWidth, video.videoHeight, W, H)); x.restore();
+  }
+  // 화면과 같은 톤: 살짝 어둡게 + 위쪽 빛 + 가장자리 어둡게
+  x.fillStyle = 'rgba(20,12,30,.16)'; x.fillRect(0, 0, W, H);
+  const wash = x.createRadialGradient(W / 2, -H * 0.05, 0, W / 2, -H * 0.05, H * 0.7);
+  wash.addColorStop(0, 'rgba(255,190,160,.26)'); wash.addColorStop(1, 'rgba(255,190,160,0)');
+  x.fillStyle = wash; x.fillRect(0, 0, W, H);
+  const low = x.createLinearGradient(0, H, 0, H * 0.5); low.addColorStop(0, 'rgba(160,150,255,.16)'); low.addColorStop(1, 'rgba(160,150,255,0)');
+  x.fillStyle = low; x.fillRect(0, 0, W, H);
+  const vg = x.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.75);
+  vg.addColorStop(0, 'rgba(10,14,24,0)'); vg.addColorStop(1, 'rgba(30,16,40,.42)');
+  x.fillStyle = vg; x.fillRect(0, 0, W, H);
+  // 카드·이모지
+  x.drawImage(canvas, 0, 0, W, H);
+}
+
+function dataUrlToFile(url) {
+  const bin = atob(url.split(',')[1]), arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new File([arr], `ar-card-${Date.now()}.jpg`, { type: 'image/jpeg' });
+}
+
+function saveShot(shot) {
+  // iPhone은 공유 시트의 '이미지 저장'으로 사진 앱에 저장, 안 되면 미리보기에서 길게 눌러 저장
+  if (navigator.canShare && navigator.canShare({ files: [shot.file] })) navigator.share({ files: [shot.file] }).catch(() => {});
+  else { pv.querySelector('img').src = shot.url; pv.hidden = false; }
+}
+
+function takePhoto() {
+  if (!renderer) return;
+  haptic();
+  flashEl.classList.remove('go'); void flashEl.offsetWidth; flashEl.classList.add('go');
+  try {
+    const url = captureFrame().toDataURL('image/jpeg', 0.92);
+    lastShot = { url, file: dataUrlToFile(url) };
+    thumb.querySelector('img').src = url; thumb.hidden = false;
+    saveShot(lastShot);
+  } catch (e) { console.error(e); setHint('사진을 저장하지 못했어요.'); }
+}
+// ---------- 녹화: 셔터를 길게 누르면 동영상, 떼면 끝 ----------
+const recC = document.createElement('canvas'), rctx = recC.getContext('2d');
+const recTime = document.getElementById('recTime'), vpv = document.getElementById('vpv'), vpvVideo = vpv.querySelector('video');
+let rec = null, recChunks = [], recStart = 0, recFile = null, pressTimer = 0, pressed = false, recMax = 0;
+const REC_MAX_SEC = 60;
+const recBtn = document.getElementById('recBtn');
+recBtn.addEventListener('click', () => { if (rec) stopRec(); else startRec(); });
+
+function startRec() {
+  if (!renderer || rec || !window.MediaRecorder || !recC.captureStream) { setHint('이 기기에서는 녹화를 지원하지 않아요'); return; }
+  const W = innerWidth, H = innerHeight, k = Math.min(devicePixelRatio, 1.5);
+  recC.width = Math.round(W * k / 2) * 2; recC.height = Math.round(H * k / 2) * 2;   // 영상 코덱은 짝수 크기 필요
+  rctx.setTransform(recC.width / W, 0, 0, recC.height / H, 0, 0);
+  const type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  recChunks = [];
+  try { rec = new MediaRecorder(recC.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: 6e6 } : undefined); }
+  catch (e) { console.error(e); setHint('녹화를 시작하지 못했어요'); rec = null; return; }
+  rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+  rec.onstop = () => {
+    const mime = rec.mimeType || type || 'video/mp4';
+    const blob = new Blob(recChunks, { type: mime });
+    recFile = new File([blob], `ar-card-${Date.now()}.${mime.includes('mp4') ? 'mp4' : 'webm'}`, { type: mime.split(';')[0] });
+    rec = null;
+    if (recDiscard || !hand.active) { recDiscard = false; return; }   // 화면을 닫으면 버림
+    const showPv = () => { vpvVideo.src = URL.createObjectURL(blob); vpv.hidden = false; vpvVideo.play().catch(() => {}); };
+    if (navigator.canShare && navigator.canShare({ files: [recFile] })) navigator.share({ files: [recFile] }).catch(err => { if (err && err.name !== 'AbortError') showPv(); });
+    else showPv();
+  };
+  composeTo(rctx, W, H);
+  rec.start(250);
+  recStart = performance.now();
+  recBtn.classList.add('on'); recBtn.setAttribute('aria-label', '녹화 끝내고 저장'); recTime.hidden = false; haptic();
+  recMax = setTimeout(stopRec, REC_MAX_SEC * 1000);
+}
+function stopRec() {
+  clearTimeout(recMax);
+  if (!rec || rec.state === 'inactive') return;
+  recBtn.classList.remove('on'); recBtn.setAttribute('aria-label', '녹화 시작'); recTime.hidden = true; haptic();
+  try { rec.stop(); } catch (e) { rec = null; }
+}
+// 매 프레임: 녹화 중이면 화면을 영상 캔버스에 합성
+function recFrame() {
+  if (!rec) return;
+  composeTo(rctx, innerWidth, innerHeight);
+  const sec = Math.floor((performance.now() - recStart) / 1000);
+  recTime.textContent = `● ${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+  recBtn.style.setProperty('--p', `${Math.min(1, (performance.now() - recStart) / (REC_MAX_SEC * 1000)) * 360}deg`);
+}
+
+// 셔터: 탭하면 사진 (녹화는 카드가 손에 올라오면 자동)
+shutter.addEventListener('click', () => takePhoto());
+shutter.addEventListener('contextmenu', e => e.preventDefault());
+
+document.getElementById('vpvSave').addEventListener('click', () => {
+  if (!recFile) return;
+  if (navigator.canShare && navigator.canShare({ files: [recFile] })) navigator.share({ files: [recFile] }).catch(() => {});
+  else setHint('이 기기에서는 동영상 저장을 지원하지 않아요');
+});
+document.getElementById('vpvClose').addEventListener('click', () => { vpv.hidden = true; vpvVideo.pause(); refillStack(); });
+
+thumb.addEventListener('click', () => { if (lastShot) saveShot(lastShot); });
+document.getElementById('pvClose').addEventListener('click', () => { pv.hidden = true; });
+
+// Travel: 손 없이 여행 사진 위 가운데에 카드를 정면으로 띄움. 탭하면 뒤집기만
+function placeTravelCard() {
+  handPts = null; haveFix = false; lostAt = 0;
+  if (!spinAnim) yawTarget = Math.round(yawTarget / Math.PI) * Math.PI;   // 정면(또는 뒷면)으로 맞춤
+  if (deskOn) { deskOn = false; anchor = null; deskRoot.visible = false; }
+  if (shadow) shadow.visible = false;
+  const W = innerWidth, H = innerHeight;
+  const s0 = Math.min(H * 0.5, W * 0.78 / 0.631) * 0.85 / (0.0856 * CARD_SCALE);   // 카드 높이 = 화면의 약 42%
+  const bob = Math.sin(performance.now() / 900) * 5;                      // 살짝 둥실
+  const cy = -(H * 0.47) + bob;
+  cur.x = W / 2; cur.s = s0; cur.roll = 0; cur.y = cy - 0.0428 * s0 * CARD_SCALE;
+  cardRoot.scale.setScalar(s0 * CARD_SCALE);
+  cardRoot.rotation.set(0, 0, 0);
+  cardRoot.position.set(W / 2, cy, 0);
+  cardRoot.visible = true; setHint('');
+  const half = 0.0428 * s0 * CARD_SCALE;
+  touchEl.style.transform = `translate(${W / 2}px, ${-cy - half - 18}px) translate(-50%, -100%)`; touchEl.classList.remove('throw');
+  touchEl.style.opacity = 1;
+}
+function nextTravelBg() {
+  let i; do { i = Math.floor(Math.random() * bgImgs.length); } while (i === bgIdx && bgImgs.length > 1);
+  bgPrev = travelBg; bgIdx = i; travelBg = bgImgs[i];
+  bgFade = travelBg.complete && travelBg.naturalWidth ? 0 : 1;
+}
+
+// ---------- 카드 던지기: 위로 휙 밀면 카드가 날아가 사람 이마에 붙음 (Snakk 카메라 모드) ----------
+// ---------- 카드 더미 던지기: 손 위 10장 중 한 장씩 위로 휙 → 사람 이마에 붙음 ----------
+const STACK_N = 10, STICK_SEC = 1.5;
+let stackLeft = STACK_N, flyers = [], recDiscard = false, popIn = 1, refillTimer = 0;
+let faceDet = null, face = null, faceAt = 0, lastFaceTime = -1, frameN = 0, hintTimer = 0;
+
+function detectFace() {
+  const r = faceDet.detectForVideo(video, performance.now());
+  const d = r.detections && r.detections[0];
+  if (!d || !d.keypoints || d.keypoints.length < 3) return;
+  const K = d.keypoints.map(toScreen);                 // 0 오른눈, 1 왼눈, 2 코
+  const mx = (K[0].x + K[1].x) / 2, my = (K[0].y + K[1].y) / 2;
+  const eye = Math.hypot(K[1].x - K[0].x, K[1].y - K[0].y);
+  let ux = mx - K[2].x, uy = my - K[2].y, ul = Math.hypot(ux, uy);
+  if (ul < 1) { ux = 0; uy = -1; ul = 1; }
+  ux /= ul; uy /= ul;
+  face = { bx: mx + ux * eye * 0.5, by: my + uy * eye * 0.5, ux, uy, eye };
+  faceAt = performance.now();
+}
+function faceTarget() {
+  const s = face.eye / 0.063, half = 0.0428 * s * CARD_SCALE;
+  return { x: face.bx + face.ux * half, y: -(face.by + face.uy * half), s, rz: Math.atan2(-face.ux, -face.uy) };
+}
+
+// 손 위 카드 더미 만들기 (앞에서부터 0번 = 맨 위 카드)
+function buildStack(obj) {
+  const g = new THREE.Group();
+  for (let i = 0; i < STACK_N; i++) {
+    const c = obj.clone();
+    c.position.set(0, i * 0.0003, -i * 0.0011);
+    if (i) c.rotation.z = (Math.random() - 0.5) * 0.06;
+    g.add(c);
+  }
+  return g;
+}
+function refreshStack() {
+  if (!cardMesh) return;
+  const travel = catOf(card) === 'travel';
+  cardMesh.children.forEach((c, i) => { c.visible = travel ? i === 0 : i >= STACK_N - stackLeft; });
+}
+function refillStack() { stackLeft = STACK_N; popIn = 0; refreshStack(); }
+function clearFlyers() { flyers.forEach(f => scene.remove(f.g)); flyers = []; }
+
+function throwOne() {
+  if (stackLeft <= 0) return;
+  if (!(face && performance.now() - faceAt < 900)) { setHint('얼굴을 비추면 이마에 붙어요'); clearTimeout(hintTimer); hintTimer = setTimeout(() => setHint(''), 1400); }
+  haptic();
+  const g = new THREE.Group(), inner = loaded[card].clone();
+  g.add(inner); scene.add(g);
+  g.position.copy(cardRoot.position); g.scale.copy(cardRoot.scale); g.rotation.copy(cardRoot.rotation);
+  flyers.push({ g, inner, mode: 'fly', t: 0, fx: cardRoot.position.x, fy: cardRoot.position.y, s0: cardRoot.scale.x / CARD_SCALE,
+    z0: cardRoot.rotation.z, yaw0: yaw, jz: rnd(-0.22, 0.22), jx: rnd(-0.25, 0.25), jy: rnd(-0.1, 0.15) });
+  stackLeft--; refreshStack();
+}
+
+function updateFlyers(dt) {
+  const fresh = face && performance.now() - faceAt < 1200, T = fresh ? faceTarget() : null, H = innerHeight;
+  for (let i = flyers.length - 1; i >= 0; i--) {
+    const f = flyers[i], g = f.g, z = 20 + i * 4;   // 나중에 던진 카드가 위에
+    if (f.mode === 'leave') {
+      f.t = Math.min(1, f.t + dt / 0.2);
+      g.scale.setScalar(f.s * CARD_SCALE * (1 - f.t));
+      if (f.t >= 1) { scene.remove(g); flyers.splice(i, 1); }
+      continue;
+    }
+    // 여러 장이 이마에 붙을 때 조금씩 어긋나게
+    const tx = T ? T.x + f.jx * T.s * 0.03 : f.fx, ty = T ? T.y + f.jy * T.s * 0.03 : f.fy + H * 0.7;
+    const ts = T ? T.s : f.s0, tz = T ? T.rz + f.jz : 0;
+    if (f.mode === 'fly') {
+      f.t = Math.min(1, f.t + dt / 0.55);
+      const t = f.t, e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      const x = f.fx + (tx - f.fx) * e, y = f.fy + (ty - f.fy) * e + Math.sin(Math.PI * t) * H * 0.12, s = f.s0 + (ts - f.s0) * e;
+      g.position.set(x, y, z); g.scale.setScalar(s * CARD_SCALE);
+      g.rotation.set(-0.12 * (1 - e), 0, f.z0 + (tz - f.z0) * e);
+      const endYaw = Math.round(f.yaw0 / (Math.PI * 2)) * Math.PI * 2 + Math.PI * 4;   // 두 바퀴 돌며 앞면으로
+      f.inner.rotation.y = f.yaw0 + (endYaw - f.yaw0) * e;
+      if (t >= 1) {
+        if (T) { f.mode = 'stuck'; f.at = performance.now(); haptic(); burst({ x, y }); }
+        else { f.mode = 'leave'; f.t = 0; f.s = s; }
+      }
+    } else {   // stuck: 이마를 따라다니다 잠시 뒤 쏙
+      if (!T || performance.now() - f.at > STICK_SEC * 1000) { burst({ x: g.position.x, y: g.position.y }); f.mode = 'leave'; f.t = 0; f.s = g.scale.x / CARD_SCALE; continue; }
+      g.position.set(g.position.x + (tx - g.position.x) * 0.45, g.position.y + (ty - g.position.y) * 0.45, z);
+      const s = g.scale.x / CARD_SCALE + (ts - g.scale.x / CARD_SCALE) * 0.3;
+      g.scale.setScalar(s * CARD_SCALE);
+      g.rotation.set(0, 0, g.rotation.z + (tz - g.rotation.z) * 0.3);
+    }
+  }
+  // 다 던지고 날아간 카드가 모두 사라지면 손 위에 다시 10장
+  if (stackLeft === 0 && flyers.length === 0 && !refillTimer) refillTimer = setTimeout(() => { refillTimer = 0; refillStack(); }, 800);
+}
+
+function loop() {
+  raf = requestAnimationFrame(loop);
+  const travel = catOf(card) === 'travel';
+  // 얼굴 인식: 던지는 중·붙어 있는 동안은 매 프레임, 평소엔 3프레임마다
+  if (!travel && faceDet && video.readyState >= 2 && video.currentTime !== lastFaceTime && (flyers.length || frameN++ % 3 === 0)) { lastFaceTime = video.currentTime; detectFace(); }
+  if (travel) { if (flyers.length) clearFlyers(); placeTravelCard(); }
+  else if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    const r = landmarker.detectForVideo(video, performance.now());
+    if (r.landmarks && r.landmarks.length) {
+      const t = pose(r.landmarks[0], r.worldLandmarks[0]);
+      handPts = t.P;
+      const k = haveFix ? 0.4 : 1;
+      cur.x += (t.x - cur.x) * k; cur.y += (t.y - cur.y) * k; cur.s += (t.scale - cur.s) * (haveFix ? 0.25 : 1); cur.roll += (t.roll - cur.roll) * (haveFix ? 0.2 : 1);
+      haveFix = true;
+      const half = 0.0428 * cur.s * CARD_SCALE;          // 카드 높이의 절반(픽셀)
+      if (popIn < 1) popIn = Math.min(1, popIn + 0.12);
+      const pop = popIn < 1 ? 1 + 2.7 * (popIn - 1) ** 3 + 1.7 * (popIn - 1) ** 2 : 1;   // 살짝 튕기며 커짐
+      cardRoot.scale.setScalar(cur.s * CARD_SCALE * pop);
+      cardRoot.rotation.set(-0.12, 0, cur.roll);          // 살짝 뒤로 젖혀 입체감
+      cardRoot.position.set(cur.x - Math.sin(cur.roll) * half, cur.y + Math.cos(cur.roll) * half, 0);
+      // 카드 위 'Touch!' 라벨 (화면 좌표)
+      const topX = cur.x - Math.sin(cur.roll) * half * 2, topY = -(cur.y + Math.cos(cur.roll) * half * 2);
+      touchEl.style.transform = `translate(${topX}px, ${topY - 18}px) translate(-50%, -100%)`;
+      touchEl.style.opacity = 1; touchEl.classList.add('throw');
+      shadow.visible = false;   // 손 위 그림자는 사용하지 않음
+      cardRoot.visible = true; lostAt = 0; setHint('');
+      if (deskOn) { deskOn = false; anchor = null; deskRoot.visible = false; }
+    } else {
+      handPts = null;
+      if (!lostAt) lostAt = performance.now();
+      if (performance.now() - lostAt > 400) {
+        cardRoot.visible = false; if (shadow) shadow.visible = false; haveFix = false;
+        const fwd = orient ? new THREE.Vector3(0, 0, -1).applyQuaternion(deskCam.quaternion) : null;
+        if (fwd && (fwd.y < -0.35 || (deskOn && fwd.y < -0.2))) {
+          if (!anchor) { const t = Math.min(0.8, CAM_H / -fwd.y); anchor = fwd.clone().multiplyScalar(t); }  // 화면 가운데가 닿는 책상 위 지점
+          deskOn = true; deskRoot.position.copy(anchor); deskRoot.visible = true; setHint('');
+        } else {
+          deskOn = false; anchor = null; deskRoot.visible = false; touchEl.style.opacity = 0;
+          setHint(orient ? '손바닥이나 책상을 비춰 주세요' : '손바닥을 펴서 화면에 보여 주세요', '아래로 쓸어내리면 닫혀요');
+        }
+      }
+    }
+  }
+  const now = performance.now() / 1000, dt = Math.min(0.05, now - (loop.last || now)); loop.last = now;
+  if (spinAnim) {
+    spinAnim.t = Math.min(1, spinAnim.t + dt / 1.3);
+    const e = 1 - Math.pow(1 - spinAnim.t, 3);
+    yawTarget = spinAnim.from + (spinAnim.to - spinAnim.from) * e;
+    if (spinAnim.t >= 1) spinAnim = null;
+  }
+  yaw += (yawTarget - yaw) * 0.25;
+  if (cardMesh) cardMesh.rotation.y = yaw;   // 카드 세로축 기준 회전
+  drawVirtualBg();
+  updateDeskCam();
+  if (deskOn) {
+    // 책상 위에서는 자동으로 돌지 않고, 탭하면 살짝 들렸다가 뒤집힘
+    if (flip.t < 1) {
+      flip.t = Math.min(1, flip.t + dt / 0.75);
+      const e = flip.t < 0.5 ? 4 * flip.t ** 3 : 1 - (-2 * flip.t + 2) ** 3 / 2;
+      flip.angle = flip.from + (flip.to - flip.from) * e;
+      deskHolder.position.y = 0.0015 + Math.sin(flip.t * Math.PI) * 0.035;
+    }
+    if (deskHolder.children[0]) deskHolder.children[0].rotation.y = flip.angle;
+    const W = innerWidth, H = innerHeight;
+    const proj = v => { const p = v.clone().project(deskCam); return { x: (p.x + 1) / 2 * W, y: (1 - p.y) / 2 * H }; };
+    const c = proj(anchor), side = proj(anchor.clone().add(new THREE.Vector3(1, 0, 0).applyQuaternion(deskCam.quaternion).multiplyScalar(0.05)));
+    const ppm = Math.hypot(side.x - c.x, side.y - c.y) / 0.05;   // 1m당 픽셀
+    cur.x = c.x; cur.s = ppm * DESK_SCALE; cur.roll = 0; cur.y = -c.y - 0.0428 * cur.s * CARD_SCALE;  // 이모지 터지는 중심 = 카드 중심
+    const top = proj(anchor.clone().add(new THREE.Vector3(0, 0.06, 0)));
+    touchEl.style.transform = `translate(${top.x}px, ${top.y - 10}px) translate(-50%, -100%)`;
+    touchEl.style.opacity = 1; touchEl.classList.remove('throw');
+  }
+  updateFlyers(dt);
+  const tipOn = catOf(card) === 'snack' && stackLeft > 0 && !deskOn && !!(cardRoot && cardRoot.visible);
+  tipEl.classList.toggle('on', tipOn); if (tipOn) tipEl.textContent = `상대방에게 던져보세요 · ${stackLeft}장`;
+  touchEl.classList.toggle('throw', tipOn);
+  updateBurst(dt);
+  renderer.clear();
+  if (deskOn) renderer.render(deskScene, deskCam);
+  renderer.clearDepth();
+  renderer.render(scene, camera);
+  recFrame();
+}
+
+async function openHand() {
+  askMotion();
+  el.classList.add('on'); hand.active = true; setHint('카메라를 준비하고 있어요…');
+  try {
+    if (!landmarker) { setHint('손 인식 모델을 불러오고 있어요… (처음 한 번)'); await setup(); }
+    resize();
+    await hand.load(card);
+    Object.keys(CARDS).forEach(n => { if (!loaded[n]) hand.loader.load(CARDS[n], g => { const o = new THREE.Group(); g.scene.position.y = -0.0428; o.add(g.scene); opaque(o); loaded[n] = o; }); }); // 다른 카드 미리 로드
+    await startCam();
+    setHint('손바닥이나 책상을 비춰 주세요', '아래로 쓸어내리면 닫혀요');
+    const help = document.getElementById('shotHelp'); help.classList.add('on'); setTimeout(() => help.classList.remove('on'), 4000);
+    cancelAnimationFrame(raf); loop();
+  } catch (e) {
+    console.error(e);
+    setHint(e && e.name === 'NotAllowedError' ? '카메라 권한이 필요해요. 설정에서 카메라를 허용해 주세요.' : '시작하지 못했어요. 다시 시도해 주세요.');
+  }
+}
+function closeHand() {
+  if (rec) { recDiscard = true; stopRec(); }
+  clearFlyers(); clearTimeout(refillTimer); refillTimer = 0; refillStack(); tipEl.classList.remove('on');
+  hand.active = false; el.classList.remove('on'); cancelAnimationFrame(raf);
+  scrollToCard(card, false); touchEl.style.opacity = 0; pv.hidden = true;
+  if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
+  if (cardRoot) cardRoot.visible = false; haveFix = false;
+  deskOn = false; anchor = null; if (deskRoot) deskRoot.visible = false;
+}
+document.getElementById('handBtn').addEventListener('click', openHand);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+if (standalone) document.getElementById('install').hidden = true;
+if (location.hash === '#hand') openHand();
+document.getElementById('x').addEventListener('click', closeHand);
+document.getElementById('handCard').addEventListener('click', () => haptic() || pick(ORDER[(ORDER.indexOf(card) + 1) % ORDER.length]));
+// 화면을 좌우로 밀어서 회전
+let dragStart = 0;
+let downAt = 0, downX = 0, downY = 0;
+el.addEventListener('pointerdown', e => { if (e.target.closest('button') || !pv.hidden || !vpv.hidden) return; spinAnim = null; dragX = e.clientX; dragStart = yawTarget; downAt = performance.now(); downX = e.clientX; downY = e.clientY; el.setPointerCapture(e.pointerId); });
+const canThrow = () => catOf(card) === 'snack' && stackLeft > 0 && cardRoot && cardRoot.visible && !deskOn;
+el.addEventListener('pointermove', e => {
+  if (dragX === null || catOf(card) === 'travel') return;
+  const up = downY - e.clientY, side = Math.abs(e.clientX - downX);
+  if (canThrow() && up > 55 && up > side && performance.now() - downAt < 700) { yawTarget = dragStart; dragX = null; throwOne(); return; }
+  if (Math.abs(downY - e.clientY) > side) return;   // 위아래로 미는 중엔 회전하지 않음
+  yawTarget += (e.clientX - dragX) * 0.012; dragX = e.clientX;
+});
+const endDrag = e => {
+  if (dragX === null) return;
+  const tap = performance.now() - downAt < 350 && Math.hypot(e.clientX - downX, e.clientY - downY) < 12;
+  const dy = e.clientY - downY, dx = e.clientX - downX;
+  if (dy > 140 && Math.abs(dx) < 90) { dragX = null; yawTarget = dragStart; closeHand(); return; }  // 아래로 쓸어내려 닫기
+  // 위로 휙 던지기 → 얼굴 이마에 붙이기 (Snakk 카드가 손 위에 있을 때)
+  const quick = performance.now() - downAt < 800;
+  if (canThrow() && quick && dy < -50 && Math.abs(dy) > Math.abs(dx)) {
+    yawTarget = dragStart; dragX = null; throwOne(); return;
+  }
+  // 이마에 붙은 카드를 탭하면 다시 손으로
+  if (tap && catOf(card) === 'travel' && cardRoot && cardRoot.visible) {   // Travel: 반 바퀴 뒤집기
+    haptic(); yawTarget = yaw; spinAnim = { from: yaw, to: Math.round(yaw / Math.PI) * Math.PI + Math.PI, t: 0 }; burst(); nextTravelBg(); dragX = null; return;
+  }
+  if (tap && (deskOn || (cardRoot && cardRoot.visible))) haptic();
+  if (tap && deskOn) { flip.from = flip.angle; flip.to = Math.round(flip.angle / Math.PI) * Math.PI + Math.PI; flip.t = 0; burst(); }  // 책상: 뒤집기
+  else if (tap && cardRoot && cardRoot.visible) { yawTarget = yaw; spinAnim = { from: yaw, to: yaw + Math.PI * 2, t: 0 }; burst(); }  // 탭: 한 바퀴 돌기
+  else if (Math.abs(yawTarget - dragStart) > 0.6) { haptic(); burst(); }
+  dragX = null;
+};
+el.addEventListener('pointerup', endDrag); el.addEventListener('pointercancel', endDrag);
+}
+</script>
+</body>
+</html>
